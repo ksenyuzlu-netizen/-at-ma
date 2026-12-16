@@ -6,6 +6,20 @@ import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
+// Dokular <img> üzerinden yüklensin: artifact sayfasının güvenlik kuralı fetch'i data:/blob: adreslere kapatıyor,
+// ImageBitmapLoader ise fetch kullanıyor. GLTFLoader yine de flipY=false ayarlıyor.
+loader.register(parser => { parser.textureLoader = new THREE.TextureLoader(parser.options.manager); return { name: 'img_textures' }; });
+
+// Yayın sürümünde modeller .json içinde base64 GLB olarak gelir (tools/pack-dist.mjs): kendi dosyamızı fetch edip çözeriz.
+async function loadModel(n) {
+  if (!import.meta.env.PROD) return loader.loadAsync(BASE + n + '.glb');
+  const res = await fetch(BASE + n + '.json');
+  if (!res.ok) throw new Error(n + ': ' + res.status);
+  const s = atob((await res.json()).glb);
+  const bytes = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
+  return loader.parseAsync(bytes.buffer, BASE);
+}
 const texLoader = new THREE.TextureLoader();
 
 const store = new Map();
@@ -45,7 +59,7 @@ export async function loadAll(onProgress) {
   await Promise.all(jobs.map(async ([k, n]) => {
     try {
       if (k === 'm') {
-        const g = await loader.loadAsync(BASE + n + (import.meta.env.PROD ? '.json' : '.glb'));
+        const g = await loadModel(n);
         g.scene.traverse(o => {
           if (o.isMesh) {
             o.castShadow = true; o.receiveShadow = true;

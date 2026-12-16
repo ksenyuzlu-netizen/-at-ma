@@ -73,8 +73,15 @@ export class Boy extends Actor {
     const wantCrouch = ay < -0.5 && this.onGround;
     const forced = !this._headroom(H_STAND);
     const forcedCrawl = !this._headroom(H_CROUCH);
-    this.crouched = this.onGround && (wantCrouch || forced);
-    this.crawling = this.crouched && (forcedCrawl || (forced && !this._headroom(H_CROUCH)));
+    // Alçak bir açıklığa doğru yürürken kendiliğinden eğil/sürün (dokunmatikte aşağı çekmeyi bilmek gerekmesin).
+    // Duvar ya da alçak engel her yükseklikte kapalıdır: o zaman hiçbir şey yapma.
+    let autoCrouch = false, autoCrawl = false;
+    if (this.onGround && Math.abs(ax) > 0.1 && !this.pushing) {
+      const ahead = h => boxFree({ x: this.x - this.w / 2 + Math.sign(ax) * 0.2, y: this.y + 0.02, w: this.w, h }, this.solids, s => !s.oneWay);
+      if (!ahead(H_STAND)) { if (ahead(H_CROUCH)) autoCrouch = true; else if (ahead(H_CRAWL)) autoCrawl = true; }
+    }
+    this.crouched = this.onGround && (wantCrouch || forced || autoCrouch || autoCrawl);
+    this.crawling = this.crouched && (forcedCrawl || autoCrawl);
     this.h = this.crawling ? H_CRAWL : this.crouched ? H_CROUCH : H_STAND;
 
     // ---- İtme/çekme ----

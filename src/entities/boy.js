@@ -1,0 +1,314 @@
+// Oyuncu karakteri: koşar, zıplar, kenara tutunup tırmanır, çömelir/sürünür, kutu iter/çeker,
+// merdiven çıkar, kol çeker. Ses: adım, iniş, nefes.
+import * as THREE from 'three';
+import { Actor, makeScarf } from './actor.js';
+import { moveBody, boxFree, bodyBox, overlap } from '../engine/physics.js';
+
+const WALK = 1.7, RUN = 3.7, CROUCH = 1.1, CRAWL = 0.9, PUSH = 1.25;
+const GRAV = 19, JUMP_V = 6.1, MAX_FALL = 16;
+const H_STAND = 1.22, H_CROUCH = 0.88, H_CRAWL = 0.55;
+
+export class Boy extends Actor {
+  constructor(x, y, facing = 1) {
+    super('boy', { x, y, height: 1.3, facing, w: 0.42, h: H_STAND });
+    this.state = 'ground';
+    this.onGround = true; this.ground = null;
+    this.coyote = 0; this.jumpBuf = 0;
+    this.crouched = false; this.crawling = false;
+    this.pushing = null; this.hang = null; this.climbT = 0; this.onLadder = null;
+    this.dead = false; this.frozen = false; this.hidden = false;
+    this.stepDist = 0; this.fallStart = y; this.exert = 0; this.fear = 0;
+    this.controlled = true; // oyuncu mu yönetiyor
+    this.kneeling = false;
+    this.airTime = 0;
+    this.kindName = 'boy';
+  }
+
+  init(world) {
+    super.init(world);
+    this.world = world;
+  }
+
+  addScarf() {
+    if (this.scarf) return;
+    this.scarf = makeScarf(1);
+    const ok = this.attach('neck', this.scarf);
+    if (ok) { this.scarf.position.set(0, 0.02, 0.0); }
+  }
+
+  get solids() { return this.world.solids; }
+
+  kill(kind = 'catch') {
+    if (this.dead) return;
+    this.dead = true; this.pushing = null; this.hang = null; this.onLadder = null;
+    this.vx = 0;
+    const w = this.world;
+    w.audio.sfx(kind === 'fall' ? 'death_fall' : 'catch', { x: this.x, y: this.y });
+    w.audio.breath('none');
+    this.play('die', { loop: false, fade: 0.08 });
+    w.game.onBoyDeath(kind);
+  }
+
+  // Tavan yüksekliği (x aralığında, y üstünde ilk katının altı)
+  _headroom(h) { return boxFree({ x: this.x - this.w / 2, y: this.y + 0.02, w: this.w, h }, this.solids, s => !s.oneWay); }
+
+  update(dt) {
+    const w = this.world;
+    if (this.script) { super.update(dt); this._footsteps(dt, true); return; }
+    if (this.dead || this.frozen || !this.controlled) {
+      // yerçekimi yine de uygula (ölü düşerse)
+      if (!this.onGround && !this.hang && !this.frozen) { this.vy = Math.max(-MAX_FALL, this.vy - GRAV * dt); const r = moveBody(this, 0, this.vy * dt, this.solids); if (r.ground) { this.onGround = true; this.vy = 0; } }
+      if (!this.dead && !this.frozen && !this.controlled && this.onGround && !this.kneeling) this.play('idle');
+      this.anim.update(dt); this._sync(dt); return;
+    }
+    const inp = w.input;
+    const ax = inp.axisX, ay = inp.axisY;
+
+    // ---- Merdiven ----
+    if (this.onLadder) { this._ladder(dt, ax, ay, inp); return; }
+    // ---- Tutunma / tırmanma ----
+    if (this.hang) { this._hang(dt, ax, ay, inp); return; }
+
+    // ---- Çömelme / sürünme ----
+    const wantCrouch = ay < -0.5 && this.onGround;
+    const forced = !this._headroom(H_STAND);
+    const forcedCrawl = !this._headroom(H_CROUCH);
+    this.crouched = this.onGround && (wantCrouch || forced);
+    this.crawling = this.crouched && (forcedCrawl || (forced && !this._headroom(H_CROUCH)));
+    this.h = this.crawling ? H_CRAWL : this.crouched ? H_CROUCH : H_STAND;
+
+    // ---- İtme/çekme ----
+    if (this.pushing && (!inp.grabHeld || !this.onGround || this.pushing.removed)) this.pushing = null;
+    if (!this.pushing && inp.grabHeld && this.onGround && !this.crouched) {
+      const c = this._adjacentCrate();
+      if (c) { this.pushing = c; this.face(c.x > this.x ? 1 : -1); w.audio.sfx('cloth', { x: this.x, y: this.y, gain: 0.4 }); }
+    }
+    // ---- Kol / etkileşim ----
+    if (inp.grabPressed && this.onGround && !this.pushing) {
+      const it = w.entities.find(e => e.interact && !e.removed && Math.abs(e.x - this.x) < (e.reach ?? 0.9) && Math.abs((e.y ?? this.y) - this.y) < 1.6 && (!e.canInteract || e.canInteract(this)));
+      if (it) { it.interact(this, w); }
+    }
+
+    // ---- Yatay hız ----
+    let target;
+    const mag = Math.abs(ax);
+    if (this.pushing) target = ax * PUSH;
+    else if (this.crawling) target = ax * CRAWL;
+    else if (this.crouched) target = ax * CROUCH;
+    else target = Math.sign(ax) * (mag > 0.75 ? RUN : mag > 0.05 ? WALK + (RUN - WALK) * Math.max(0, (mag - 0.4) / 0.35) * (mag > 0.4 ? 1 : 0) : 0);
+    const acc = this.onGround ? 20 : 9;
+    this.vx += (target - this.vx) * Math.min(1, acc * dt);
+    if (Math.abs(this.vx) < 0.02 && target === 0) this.vx = 0;
+    if (!this.pushing && Math.abs(ax) > 0.1) this.face(Math.sign(ax));
+
+    // ---- Zıplama ----
+    if (inp.jumpPressed) this.jumpBuf = 0.15; else this.jumpBuf -= dt;
+    if (this.onGround) this.coyote = 0.1; else this.coyote -= dt;
+    // merdivene tutun
+    if ((ay > 0.5 || inp.jumpPressed) && !this.pushing) {
+      const l = w.ladders.find(l => Math.abs(l.x - this.x) < 0.45 && this.y >= l.y0 - 0.1 && this.y < l.y1 - 0.3);
+      if (l && (ay > 0.5)) { this.onLadder = l; this.x = l.x; this.vx = this.vy = 0; this.jumpBuf = 0; this.play('climb', { timeScale: 0 }); return; }
+    }
+    if (this.jumpBuf > 0 && this.coyote > 0 && !this.pushing && !this.crawling && this._headroom(H_STAND + 0.2)) {
+      this.vy = JUMP_V * (this.crouched ? 0.85 : 1); this.onGround = false; this.coyote = 0; this.jumpBuf = 0;
+      this.crouched = false; this.h = H_STAND;
+      this.play('jump', { loop: false, fade: 0.08, timeScale: 1.25, startAt: 0.12 });
+      w.audio.sfx('cloth', { x: this.x, y: this.y, gain: 0.5 });
+      this.exert = Math.min(1, this.exert + 0.15);
+    }
+    if (!inp.jumpHeld && !this.vaulting && this.vy > 2) this.vy -= GRAV * 0.8 * dt; // değişken zıplama yüksekliği
+
+    // ---- Yerçekimi + hareket ----
+    const wasGround = this.onGround;
+    this.vy = Math.max(-MAX_FALL, this.vy - GRAV * dt);
+    let dx = this.vx * dt;
+    if (this.pushing) {
+      // kutuyu birlikte hareket ettir
+      const c = this.pushing;
+      const moved = c.tryMove(dx);
+      dx = moved;
+    }
+    const rx = moveBody(this, dx, 0, this.solids, s => s !== this.pushing?.solid);
+    // basamak çıkma
+    if (rx.hitX && (this.onGround || this.vy < 1.5) && !this.pushing && rx.hitX.top - this.y < 0.36 && rx.hitX.top - this.y > 0) {
+      const box = bodyBox(this); box.y = rx.hitX.top + 0.01; box.x += Math.sign(dx) * 0.05;
+      if (boxFree(box, this.solids)) { this.y = rx.hitX.top + 0.01; this.x += Math.sign(dx) * 0.05; }
+    }
+    // alçak engelin üstünden sekme (koşarken otomatik)
+    else if (rx.hitX && Math.abs(ax) > 0.2 && !this.pushing && !this.crawling && this.vy < 1 && rx.hitX.climb !== false) {
+      const sd = rx.hitX, dh = sd.top - this.y, side = sd.x >= this.x ? 1 : -1;
+      const room = { x: side > 0 ? sd.x + 0.02 : sd.right - this.w - 0.02, y: sd.top + 0.02, w: this.w, h: H_CROUCH };
+      if (dh >= 0.36 && dh <= 0.75 && Math.sign(ax) === side && boxFree(room, this.solids)) {
+        this.vy = Math.sqrt(2 * GRAV * (dh + 0.22)); this.onGround = false; this.vaulting = true; this.coyote = 0;
+        this.vx = side * Math.max(Math.abs(this.vx), 2.4);
+        this.play('jump', { loop: false, fade: 0.06, timeScale: 1.6, startAt: 0.15 });
+        w.audio.sfx('cloth', { x: this.x, y: this.y, gain: 0.5 });
+        this.exert = Math.min(1, this.exert + 0.1);
+      }
+    }
+    const ry = moveBody(this, 0, this.vy * dt, this.solids, s => s !== this.pushing?.solid);
+    if (ry.ground) {
+      this.vaulting = false;
+      if (!wasGround) this._land();
+      this.onGround = true; this.ground = ry.ground; this.vy = 0; this.airTime = 0;
+    } else {
+      if (ry.ceiling && this.vy > 0) this.vy = 0;
+      this.onGround = false; this.airTime += dt;
+      if (wasGround && this.vy <= 0) this.fallStart = this.y;
+    }
+    if (this.onGround && !ry.ground) this.onGround = false;
+    if (!this.onGround && this.vy > 0) this.fallStart = this.y;
+
+    // ---- Kenara tutunma ----
+    if (!this.onGround && !this.pushing && this.vy < 3) {
+      const wall = rx.hitX || this._wallAhead();
+      if (wall && wall.climb && Math.abs(ax) > 0.2 || (wall && wall.climb && this.vy < 0)) this._tryGrab(wall);
+    }
+
+    // ---- Su ----
+    const water = w.waters.find(v => this.x > v.x0 && this.x < v.x1);
+    if (water && this.y < water.y && water.deep && this.y < water.y - water.deep * 0.8) this.kill('drown');
+
+    // ---- Düşüp ölme ----
+    if (this.y < (w.killY ?? -30)) this.kill('fall');
+
+    this._animate(dt, ax);
+    this._footsteps(dt);
+    this._breath(dt);
+    this.anim.update(dt);
+    this._sync(dt);
+    if (this.scarf) { const t = w.time; for (const [i, tl] of this.scarf.userData.tails.entries()) tl.rotation.x = 0.4 + Math.sin(t * 3 + i) * 0.1 + Math.min(0.9, Math.abs(this.vx) * 0.25); }
+  }
+
+  _wallAhead() {
+    const box = bodyBox(this); box.x += this.facing * 0.06;
+    for (const s of this.solids) if (s.enabled && !s.oneWay && overlap(box, s)) return s;
+    return null;
+  }
+
+  _tryGrab(s) {
+    const top = s.top;
+    const reachLo = this.y + 0.95, reachHi = this.y + 1.75;
+    if (top < reachLo || top > reachHi) return false;
+    const side = s.x >= this.x ? 1 : -1; // duvar sağda mı
+    const edgeX = side > 0 ? s.x : s.right;
+    // üstünde yer var mı
+    const room = { x: side > 0 ? s.x + 0.02 : s.right - this.w - 0.02, y: top + 0.02, w: this.w, h: H_CROUCH };
+    if (!boxFree(room, this.solids)) return false;
+    this.hang = { s, side, top, edgeX, t: 0 };
+    this.face(side);
+    this.x = edgeX - side * (this.w / 2 + 0.01);
+    this.y = top - 1.2;
+    this.vx = this.vy = 0;
+    this.play('hang', { fade: 0.08 });
+    this.world.audio.sfx('cloth', { x: this.x, y: this.y, gain: 0.6 });
+    this.world.audio.footstep(s.mat, this.x, this.y + 1, 0.4);
+    return true;
+  }
+
+  _hang(dt, ax, ay, inp) {
+    const h = this.hang;
+    h.t += dt;
+    if (h.climbing) {
+      h.ct += dt;
+      const k = Math.min(1, h.ct / 0.75);
+      const e = k * k * (3 - 2 * k);
+      this.y = h.y0 + (h.top - h.y0) * Math.min(1, e * 1.4);
+      this.x = h.x0 + (h.edgeX + h.side * 0.35 - h.x0) * Math.max(0, (e - 0.45) / 0.55);
+      if (k >= 1) { this.hang = null; this.onGround = true; this.vy = 0; this.play('idle', { fade: 0.15 }); this.ground = h.s; }
+    } else if (h.t > 0.15 && (inp.jumpPressed || ay > 0.5 || ax * h.side > 0.5)) {
+      h.climbing = true; h.ct = 0; h.y0 = this.y; h.x0 = this.x;
+      this.play('climb', { loop: false, fade: 0.1, timeScale: 2.4, startAt: 0.15 });
+      this.world.audio.sfx('cloth', { x: this.x, y: this.y, gain: 0.7 });
+      this.exert = Math.min(1, this.exert + 0.25);
+    } else if (h.t > 0.15 && (ay < -0.5 || ax * h.side < -0.5)) {
+      this.hang = null; this.vy = 0; this.x -= h.side * 0.08; this.play('fall');
+    }
+    this.anim.update(dt); this._sync(dt);
+  }
+
+  _ladder(dt, ax, ay, inp) {
+    const l = this.onLadder;
+    const a = this.anim.current;
+    this.vy = ay * 1.6;
+    this.y += this.vy * dt;
+    if (a) a.timeScale = ay * 1.4;
+    if (this.y >= l.y1 - 1.0 && ay > 0) {
+      // üstten çık
+      this.onLadder = null; this.y = l.y1 + 0.01; this.x += this.facing * 0.4; this.onGround = true; this.play('idle');
+    } else if (this.y <= l.y0 && ay < 0) { this.onLadder = null; this.y = l.y0; this.play('idle'); }
+    else if (inp.jumpPressed && Math.abs(ax) > 0.3) { this.onLadder = null; this.vx = Math.sign(ax) * 2; this.vy = 3; this.face(Math.sign(ax)); }
+    if (Math.floor(this.y * 3) !== this._lstep) { this._lstep = Math.floor(this.y * 3); this.world.audio.footstep('wood', this.x, this.y, 0.4); }
+    this.anim.update(dt); this._sync(dt);
+  }
+
+  _adjacentCrate() {
+    for (const e of this.world.entities) {
+      if (!e.isCrate || e.removed) continue;
+      const s = e.solid;
+      if (Math.abs((s.y) - this.y) > 0.3) continue;
+      const gapR = s.x - (this.x + this.w / 2), gapL = (this.x - this.w / 2) - s.right;
+      if ((gapR >= -0.05 && gapR < 0.25) || (gapL >= -0.05 && gapL < 0.25)) return e;
+    }
+    return null;
+  }
+
+  _land() {
+    const fall = this.fallStart - this.y;
+    const w = this.world;
+    const surf = w.surfaceAt(this.x, this.y, this.ground);
+    if (fall > 7.5) { this.kill('fall'); return; }
+    w.audio.land(surf, this.x, this.y, Math.min(1, 0.3 + fall / 4));
+    if (fall > 2.5) { w.camera.shake(0.12 * fall, 0.25); this.play('kneel', { loop: false, fade: 0.05, timeScale: 2.5 }); this._landLock = 0.35; w.audio.sfx('gasp', { x: this.x, y: this.y, gain: 0.6 }); }
+    if (surf === 'water') w.audio.sfx('splash', { x: this.x, y: this.y, gain: Math.min(1, 0.4 + fall / 3) });
+    this.fallStart = this.y;
+  }
+
+  _animate(dt, ax) {
+    if (this._landLock > 0) { this._landLock -= dt; this.vx *= 0.6; return; }
+    const sp = Math.abs(this.vx);
+    if (!this.onGround) {
+      if (this.vy < -3 && this.airTime > 0.3) this.play('fall', { fade: 0.3, timeScale: 1.2 });
+      return;
+    }
+    if (this.pushing) {
+      const pushingDir = Math.sign(this.vx) === this.facing;
+      if (sp > 0.05) this.play(pushingDir ? 'push' : 'walk', { timeScale: pushingDir ? 1.1 : -0.7, fade: 0.2, startAt: pushingDir ? 0.25 : 0 });
+      else { this.play('push', { timeScale: 0.0001, fade: 0.2, startAt: 0.3 }); }
+      return;
+    }
+    if (this.crawling) { this.play('crawl', { reverse: true, timeScale: sp > 0.05 ? 1.1 : 0.0001 }); return; }
+    if (this.crouched) { this.play('crouch', { timeScale: sp > 0.05 ? sp / CROUCH * 1.1 : 0.0001 }); return; }
+    if (sp > 2.6) this.play('run', { timeScale: sp / RUN * 1.05, fade: 0.18 });
+    else if (sp > 0.15) this.play('walk', { timeScale: Math.max(0.6, sp / WALK) * 1.05, fade: 0.25 });
+    else if (this.exert > 0.55) this.play('breath', { fade: 0.4 });
+    else this.play('idle', { fade: 0.35 });
+  }
+
+  _footsteps(dt, scripted = false) {
+    const sp = Math.abs(this.vx);
+    if (!scripted && (!this.onGround || sp < 0.1)) { this.stepDist = 0.25; return; }
+    if (sp < 0.1) return;
+    this.stepDist += sp * dt;
+    const stride = sp > 2.6 ? 0.95 : this.crawling ? 0.45 : 0.55;
+    if (this.stepDist >= stride) {
+      this.stepDist = 0;
+      const surf = this.world.surfaceAt(this.x, this.y, this.ground);
+      this.world.audio.footstep(surf, this.x, this.y, this.crawling ? 0.25 : this.crouched ? 0.35 : sp > 2.6 ? 1 : 0.6);
+      if (surf === 'water') this.world.burst.emit(this.x, this.y + 0.05, 0.2, 6, { color: 0x8899aa, speed: 1.5, up: 1.2, life: 0.5, gravity: -9 });
+    }
+  }
+
+  _breath(dt) {
+    const sp = Math.abs(this.vx);
+    if (sp > 2.6 || this.hang?.climbing) this.exert = Math.min(1, this.exert + dt * 0.09);
+    else this.exert = Math.max(0, this.exert - dt * 0.06);
+    const a = this.world.audio;
+    let st = 'calm';
+    if (this.fear > 0.6) st = 'panic'; else if (this.fear > 0.25) st = 'fear';
+    else if (this.exert > 0.45) st = 'exert';
+    if (this.crouched && this.fear > 0.2 && sp < 0.2) st = 'hold';
+    if (st !== this._bstate) { this._bstate = st; a.breath(st); }
+    this.fear = Math.max(0, this.fear - dt * 0.15);
+  }
+}

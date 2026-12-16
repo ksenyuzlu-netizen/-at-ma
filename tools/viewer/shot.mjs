@@ -1,0 +1,10 @@
+import { createRequire } from 'node:module'; const require=createRequire(import.meta.url); const { chromium } = require(process.env.PW||'playwright');
+const [,,files,out,a='0.5',w='1200',h='600']=process.argv;
+const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const p=await b.newPage({viewport:{width:+w,height:+h}});
+p.on('console',m=>{if(m.type()==='error')console.log('ERR',m.text())});
+p.on('pageerror',e=>console.log('PAGEERR',e.message));
+await p.goto(`http://localhost:8765/tools/viewer/index.html?f=${files}&a=${a}&w=${w}&h=${h}`);
+await p.waitForFunction(()=>window.done,null,{timeout:120000});
+console.log(JSON.stringify(await p.evaluate(()=>window.info)));
+await p.screenshot({path:out});await b.close();

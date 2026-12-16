@@ -1,0 +1,372 @@
+{
+  "style": "Muted desaturated cinematic look, stylized realism, soft matte materials, simple readable shapes, cold blue-grey palette.",
+  "assets": [
+    {
+      "id": "boy",
+      "kind": "i3d",
+      "image_prompt": "Full body character turnaround reference, single front view, a 9-year-old boy standing in a relaxed A-pose, arms slightly away from body, on a plain flat light-grey background. He wears an oversized long dark slate-blue wool coat clearly too big for him with sleeves rolled up, grey knitted trousers, small worn black rubber boots. Messy dark brown hair, pale thin face, serious eyes. Stylized realism, simple shapes, no accessories, no text, no shadow on the floor.",
+      "pose": "a-pose",
+      "polycount": 14000,
+      "rig": {
+        "height": 1.3
+      },
+      "anims": {
+        "idle": 0,
+        "walk": 692,
+        "run": 644,
+        "jump": 466,
+        "fall": 502,
+        "climb": 444,
+        "hang": 482,
+        "crouch": 616,
+        "crawl": 622,
+        "push": 261,
+        "die": 366,
+        "look": 336,
+        "breath": 31,
+        "kneel": 365,
+        "pickup": 274,
+        "pull": 283
+      }
+    },
+    {
+      "id": "jar",
+      "kind": "t3d",
+      "prompt": "Tall cylindrical laboratory glass jar with a heavy riveted iron lid and two iron bands, industrial specimen container, 40 cm tall, single object, no contents, no text.",
+      "polycount": 3000
+    },
+    {
+      "id": "searchlight",
+      "kind": "t3d",
+      "prompt": "Old industrial carbon-arc searchlight on a heavy iron tripod stand, large round lamp drum with a thick glass lens and cooling fins, crank handle on the side, single object, no text.",
+      "polycount": 5000
+    },
+    {
+      "id": "sister",
+      "kind": "i3d",
+      "pose": "a-pose",
+      "polycount": 12000,
+      "image_prompt": "Full body character reference, single front view, standing in a relaxed A-pose, arms slightly away from body, on a plain flat light-grey background. Stylized realism, simple shapes, no text, no shadow on the floor. A 6-year-old girl, pale and small, wearing a plain long off-white cotton nightgown and a hand-knitted warm amber-orange scarf wrapped around her neck with long ends hanging down. Two dark brown braids tied with small ribbons, barefoot, gentle sleepy face.",
+      "rig": {
+        "height": 1.05
+      },
+      "anims": {
+        "idle": 0,
+        "walk": 692,
+        "sit": 363,
+        "collapse": 366,
+        "lie": 266,
+        "wake": 271,
+        "run": 644
+      }
+    },
+    {
+      "id": "hunter",
+      "kind": "i3d",
+      "pose": "a-pose",
+      "polycount": 12000,
+      "image_prompt": "Full body character reference, single front view, standing in a relaxed A-pose, arms slightly away from body, on a plain flat light-grey background. Stylized realism, simple shapes, no text, no shadow on the floor. A tall thin adult man, a night collector: long black waxed oilskin coat down to the shins, high collar, heavy black boots, leather gloves, round dark glass goggles and a grey cloth mask covering mouth and nose, a round brass lamp strapped to his chest. Faceless and menacing, no weapons.",
+      "rig": {
+        "height": 1.85
+      },
+      "anims": {
+        "idle": 0,
+        "walk": 341,
+        "search": 337,
+        "run": 673,
+        "alert": 2,
+        "turn": 576
+      }
+    },
+    {
+      "id": "father",
+      "kind": "i3d",
+      "pose": "a-pose",
+      "polycount": 12000,
+      "image_prompt": "Full body character reference, single front view, standing in a relaxed A-pose, arms slightly away from body, on a plain flat light-grey background. Stylized realism, simple shapes, no text, no shadow on the floor. A tired adult man in his late thirties: long black waxed oilskin coat, heavy boots, and a worn wide-brimmed dark felt hat with a small grey feather. No mask. Unshaven, hollow grey skin, empty distant eyes, hands hanging limp.",
+      "rig": {
+        "height": 1.82
+      },
+      "anims": {
+        "idle": 0,
+        "walk": 678,
+        "kneel": 365,
+        "headache": 316,
+        "push": 260,
+        "dumb": 333,
+        "stagger": 113
+      }
+    },
+    {
+      "id": "worker",
+      "kind": "i3d",
+      "pose": "a-pose",
+      "polycount": 9000,
+      "image_prompt": "Full body character reference, single front view, standing in a relaxed A-pose, arms slightly away from body, on a plain flat light-grey background. Stylized realism, simple shapes, no text, no shadow on the floor. A thin shadowless factory worker of indeterminate age: plain loose ash-grey work coverall, grey cloth cap, worn grey shoes, ash-grey colourless skin, blank milky eyes, slumped shoulders, completely drained of colour.",
+      "rig": {
+        "height": 1.72
+      },
+      "anims": {
+        "idle": 0,
+        "walk": 669,
+        "shuffle": 626,
+        "stagger": 113,
+        "push": 261,
+        "pull": 283,
+        "look": 333
+      }
+    },
+    {
+      "id": "hound",
+      "kind": "i3d",
+      "polycount": 8000,
+      "image_prompt": "Side view of a gaunt long-legged hunting hound standing on all fours, sleek jet-black short fur, very thin body, long narrow skull, on a plain flat light-grey background. Stylized realism, simple shapes, no collar, no text, no shadow on the floor.",
+      "rig": {
+        "height": 0.8
+      },
+      "skip": true
+    },
+    {
+      "id": "candle",
+      "kind": "t3d",
+      "prompt": "Short thick melted wax candle in a simple dented brass candle holder with a finger loop, wax drips, single object.",
+      "polycount": 2000,
+      "refine": true,
+      "texture_prompt": "Ivory wax with drips, dull dented brass holder."
+    },
+    {
+      "id": "table",
+      "kind": "t3d",
+      "prompt": "Small old rustic wooden kitchen table with four slightly worn legs, single object, no items on it.",
+      "polycount": 2500
+    },
+    {
+      "id": "chair",
+      "kind": "t3d",
+      "prompt": "Simple old wooden kitchen chair with a spindle back, single object.",
+      "polycount": 2000
+    },
+    {
+      "id": "bed",
+      "kind": "t3d",
+      "prompt": "Small child's iron frame bed with a thin mattress, rumpled blanket and one pillow, single object.",
+      "polycount": 4000
+    },
+    {
+      "id": "cupboard",
+      "kind": "t3d",
+      "prompt": "Tall narrow old wooden kitchen cupboard with two glass doors, single object, empty.",
+      "polycount": 2500
+    },
+    {
+      "id": "truck",
+      "kind": "t3d",
+      "prompt": "1950s boxy cargo truck with a canvas-covered rear bed, large round headlights, roof-mounted searchlight, heavy bumper, side view friendly, single vehicle, no text, no logos.",
+      "polycount": 9000,
+      "refine": true,
+      "texture_prompt": "Faded dark green-grey paint, rust streaks, dirty canvas, mud on wheels."
+    },
+    {
+      "id": "deadtree",
+      "kind": "t3d",
+      "prompt": "Tall dead leafless tree with twisted crooked branches, thin trunk, single tree, no ground.",
+      "polycount": 5000
+    },
+    {
+      "id": "deadtree2",
+      "kind": "t3d",
+      "prompt": "Wide gnarled dead oak tree, leafless, many bare branches spreading sideways, single tree, no ground.",
+      "polycount": 6000
+    },
+    {
+      "id": "stump",
+      "kind": "t3d",
+      "prompt": "Rotten broken tree stump with roots, single object.",
+      "polycount": 2000
+    },
+    {
+      "id": "fence",
+      "kind": "t3d",
+      "prompt": "Section of old leaning wooden picket fence with barbed wire on top, 3 meters long, single object.",
+      "polycount": 2500
+    },
+    {
+      "id": "rock",
+      "kind": "t3d",
+      "prompt": "Large mossy granite boulder, single object.",
+      "polycount": 1500
+    },
+    {
+      "id": "house",
+      "kind": "t3d",
+      "prompt": "Narrow three-storey European terraced townhouse facade, dark brick, tall narrow windows with shutters, small door with steps, slate roof with chimney, single building, no text.",
+      "polycount": 7000
+    },
+    {
+      "id": "house2",
+      "kind": "t3d",
+      "prompt": "Narrow two-storey old plaster townhouse with a peeling facade, bay window, wooden door, steep roof with chimney, single building, no text.",
+      "polycount": 7000
+    },
+    {
+      "id": "streetlamp",
+      "kind": "t3d",
+      "prompt": "Tall old cast-iron street lamp post with a single glass lantern head, single object.",
+      "polycount": 2000
+    },
+    {
+      "id": "kiosk",
+      "kind": "t3d",
+      "prompt": "Round advertising column with a small domed metal cap, blank poster surfaces, single object, no text.",
+      "polycount": 2500
+    },
+    {
+      "id": "conveyor",
+      "kind": "t3d",
+      "prompt": "Industrial conveyor belt segment with steel frame, rubber belt and rollers, 3 meters long, single object, empty.",
+      "polycount": 4000
+    },
+    {
+      "id": "stitcher",
+      "kind": "t3d",
+      "prompt": "Strange tall industrial machine with many thin mechanical arms holding needles, a glass dome chamber in the center, cables and pipes, single object, no text.",
+      "polycount": 8000,
+      "refine": true,
+      "texture_prompt": "Oily dark iron, brass joints, scratched glass dome."
+    },
+    {
+      "id": "pipes",
+      "kind": "t3d",
+      "prompt": "Cluster of thick industrial pipes with valves and pressure gauges, bending around, single object.",
+      "polycount": 4000
+    },
+    {
+      "id": "gate",
+      "kind": "t3d",
+      "prompt": "Massive riveted iron factory gate with two doors, set in a concrete frame, single object, no text.",
+      "polycount": 4000
+    },
+    {
+      "id": "lever",
+      "kind": "t3d",
+      "prompt": "Large industrial wall-mounted lever switch on an iron panel with a red knob handle, single object.",
+      "polycount": 1500
+    },
+    {
+      "id": "crate",
+      "kind": "t3d",
+      "prompt": "Heavy old wooden shipping crate with iron corners, single object.",
+      "polycount": 800
+    },
+    {
+      "id": "projector",
+      "kind": "t3d",
+      "prompt": "Vintage 16mm film projector with two film reels on top, metal body, single object.",
+      "polycount": 4000,
+      "refine": true,
+      "texture_prompt": "Black enamel, chrome details, worn."
+    },
+    {
+      "id": "core",
+      "kind": "t3d",
+      "prompt": "Gigantic industrial lamp heart: a huge spherical glass lamp chamber held by a heavy iron cage of curved ribs, thick cables and pipes feeding into it from all sides, single object, no text.",
+      "polycount": 9000
+    },
+    {
+      "id": "hook",
+      "kind": "t3d",
+      "prompt": "Heavy iron crane hook hanging from a chain, single object.",
+      "polycount": 1500
+    },
+    {
+      "id": "cabinet",
+      "kind": "t3d",
+      "prompt": "Tall metal archive filing cabinet with many small drawers, single object.",
+      "polycount": 2000
+    },
+    {
+      "id": "photo",
+      "kind": "img",
+      "noStyle": true,
+      "prompt": "Old sepia family photograph from the 1950s, slightly faded with scratches and creases: a father wearing a wide-brimmed felt hat with a small feather, a mother with long dark hair wearing a knitted amber scarf, holding a baby, and a small boy standing in front of them, outside a small house. The mother's face is burnt away by a round black burn hole with scorched edges. No text."
+    },
+    {
+      "id": "poster1",
+      "kind": "img",
+      "noStyle": true,
+      "aspect_ratio": "3:4",
+      "prompt": "Vintage 1950s propaganda poster, flat screen-print pictogram style, no words or letters at all: a simple person silhouette handing their dark shadow into a big glowing lamp, the person smiling and light, a big smiling sun above. Limited palette of cream, faded teal, black and warm yellow."
+    },
+    {
+      "id": "poster2",
+      "kind": "img",
+      "noStyle": true,
+      "aspect_ratio": "3:4",
+      "prompt": "Vintage 1950s public information poster, flat pictogram style, no words or letters at all: a heavy dark cloud of sorrow above a sad figure, an arrow, then the same figure light and empty without a shadow walking in a happy queue toward a factory with a glowing chimney. Limited palette cream, faded red, black."
+    },
+    {
+      "id": "poster3",
+      "kind": "img",
+      "noStyle": true,
+      "aspect_ratio": "3:4",
+      "prompt": "Vintage 1950s poster, flat pictogram style, no words or letters: a town of small houses under one giant glowing lamp in the night sky, rays of light, around it a dark winter blizzard held back. Limited palette midnight blue, cream, warm yellow."
+    },
+    {
+      "id": "film1",
+      "kind": "img",
+      "noStyle": true,
+      "aspect_ratio": "4:3",
+      "prompt": "Frame from a 1950s home movie on grainy black and white 16mm film, scratches and vignette: a young mother with long dark hair and a knitted scarf sits on the floor of a small room playing with a baby; on the wall behind them her own shadow is moving on its own, reaching playfully toward the baby, the shadow does not match her pose. No text."
+    },
+    {
+      "id": "film2",
+      "kind": "img",
+      "noStyle": true,
+      "aspect_ratio": "4:3",
+      "prompt": "Frame from a 1950s home movie on grainy black and white 16mm film, scratches and vignette: a small town street buried in a terrible winter blizzard at night, all windows dark, frozen people huddled together. No text."
+    },
+    {
+      "id": "film3",
+      "kind": "img",
+      "noStyle": true,
+      "aspect_ratio": "4:3",
+      "prompt": "Frame from a 1950s home movie on grainy black and white 16mm film, scratches and vignette: a woman with a knitted scarf seen from behind walking calmly into a blinding light at the gate of a factory, a crowd of townspeople watching and applauding, a small boy held back by a man in a wide-brimmed hat. No text."
+    },
+    {
+      "id": "film4",
+      "kind": "img",
+      "noStyle": true,
+      "aspect_ratio": "4:3",
+      "prompt": "Frame from a 1950s home movie on grainy black and white 16mm film, scratches and vignette: the same small town now brightly lit under one gigantic glowing lamp on a hill, snow melting, people smiling but their bodies cast no shadows. No text."
+    },
+    {
+      "id": "boardphoto",
+      "kind": "img",
+      "noStyle": true,
+      "aspect_ratio": "3:4",
+      "prompt": "Wall of an investigation board in a dark industrial office: many pinned black and white photographs of children, papers, red string; in the center a photograph of a 9-year-old boy with messy dark hair circled heavily in red, next to a small sketch of a shadow detached from a body. No readable text."
+    },
+    {
+      "id": "photofull",
+      "kind": "img",
+      "noStyle": true,
+      "prompt": "Old sepia family photograph from the 1950s, slightly faded with scratches and creases, fully intact: a father wearing a wide-brimmed felt hat with a small feather, a kind mother with long dark hair wearing a knitted amber scarf holding a baby, a small boy standing in front of them, outside a small house. Behind them, half hidden at the edge of the frame, stands a fifth figure: a tall thin girl whose whole body is a solid black shadow silhouette with no face, as if she were made of shadow. No text."
+    },
+    {
+      "id": "mother",
+      "kind": "i3d",
+      "pose": "a-pose",
+      "polycount": 9000,
+      "image_prompt": "Full body character reference, single front view, standing in a relaxed A-pose, arms slightly away from body, on a plain flat light-grey background. Stylized realism, simple shapes, no text, no shadow on the floor. A slender young woman in her early thirties from the 1940s: long plain dark-grey wool coat reaching below the knees, belted at the waist, dark hair gathered in a low bun, simple flat shoes, calm gentle face, bare neck with no scarf, no hat.",
+      "rig": {
+        "height": 1.68
+      },
+      "anims": {
+        "idle": 0,
+        "walk": 669,
+        "kneel": 365,
+        "look": 333
+      }
+    }
+  ]
+}

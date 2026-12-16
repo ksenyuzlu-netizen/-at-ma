@@ -1,0 +1,32 @@
+<!DOCTYPE html><html><head><style>body{margin:0;background:#888}</style>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js","three/addons/":"/node_modules/three/examples/jsm/"}}</script></head>
+<body><script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+const q=new URLSearchParams(location.search);
+const files=q.get('f').split(',');
+const W=+(q.get('w')||1200),H=+(q.get('h')||600);
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(W,H);document.body.appendChild(r.domElement);
+const s=new THREE.Scene();s.background=new THREE.Color(0x9aa3ad);
+s.add(new THREE.HemisphereLight(0xffffff,0x444455,2.2));const d=new THREE.DirectionalLight(0xffffff,2);d.position.set(2,3,4);s.add(d);
+const l=new GLTFLoader();l.setMeshoptDecoder(MeshoptDecoder);
+const n=files.length;const views=[];
+window.info=[];
+for(const [i,f] of files.entries()){
+  const g=await l.loadAsync(f);const o=g.scene;const clipName=q.get('clip');if(clipName){const mx=new THREE.AnimationMixer(o);const cl=g.animations.find(a=>a.name===clipName);mx.clipAction(cl).play();mx.update(cl.duration*(+(q.get('t')||0.3)));}
+  const box=new THREE.Box3().setFromObject(o);const sz=box.getSize(new THREE.Vector3());const c=box.getCenter(new THREE.Vector3());
+  let tris=0;o.traverse(m=>{if(m.isMesh){tris+=(m.geometry.index?m.geometry.index.count:m.geometry.attributes.position.count)/3}});
+  window.info.push({f,size:sz.toArray().map(v=>+v.toFixed(3)),tris,anims:g.animations.map(a=>a.name+':'+a.duration.toFixed(2))});
+  const sc=new THREE.Scene();sc.background=s.background;sc.add(s.children[0].clone());sc.add(d.clone());
+  o.position.sub(c);sc.add(o);
+  const m=Math.max(sz.x,sz.y,sz.z);
+  const cam=new THREE.PerspectiveCamera(30,(W/n)/H,0.01,100);
+  const ang=+(q.get('a')||0.5);
+  cam.position.set(Math.sin(ang)*m*2.2,m*0.25,Math.cos(ang)*m*2.2);cam.lookAt(0,0,0);
+  views.push({sc,cam,i});
+}
+r.setScissorTest(true);
+for(const v of views){const x=v.i*W/n;r.setViewport(x,0,W/n,H);r.setScissor(x,0,W/n,H);r.render(v.sc,v.cam);}
+window.done=true;
+</script></body></html>

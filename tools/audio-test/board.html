@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>GÖLGESİZ — Ses Panosu</title>
+<style>
+  :root { color-scheme: dark; --bg:#0d0e10; --panel:#16181c; --line:#262a31; --fg:#d9dbe0; --dim:#8a909b; --acc:#c9a56b; --on:#5b8f6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:13px/1.35 -apple-system, system-ui, sans-serif; padding: env(safe-area-inset-top) 10px 40px; }
+  header { position:sticky; top:0; z-index:5; background:var(--bg); padding:8px 0; display:flex; gap:8px; align-items:center; flex-wrap:wrap; border-bottom:1px solid var(--line); }
+  h1 { font-size:15px; margin:0 8px 0 0; letter-spacing:.08em; }
+  h2 { font-size:12px; text-transform:uppercase; letter-spacing:.12em; color:var(--acc); margin:0 0 8px; }
+  main { display:grid; grid-template-columns:repeat(auto-fill,minmax(330px,1fr)); gap:10px; margin-top:10px; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:10px; }
+  button { background:#22262d; color:var(--fg); border:1px solid #333944; border-radius:6px; padding:7px 9px; margin:2px; font:inherit; cursor:pointer; touch-action:manipulation; }
+  button:active { background:#2f3540; }
+  button.on { background:var(--on); border-color:#78b088; color:#fff; }
+  button.big { background:var(--acc); color:#111; font-weight:600; border:0; padding:9px 14px; }
+  label.sl { display:grid; grid-template-columns:92px 1fr 44px; gap:6px; align-items:center; margin:4px 0; color:var(--dim); }
+  label.sl output { color:var(--fg); text-align:right; font-variant-numeric:tabular-nums; }
+  input[type=range] { width:100%; accent-color:var(--acc); }
+  .row { display:flex; flex-wrap:wrap; align-items:center; }
+  .muted { color:var(--dim); font-size:12px; }
+  #stats { font-variant-numeric:tabular-nums; color:var(--dim); }
+</style>
+</head>
+<body>
+<header>
+  <h1>GÖLGESİZ · SES PANOSU</h1>
+  <button class="big" id="unlock">▶ Sesi aç</button>
+  <button id="pause">Duraklat</button>
+  <button id="prof">Profil: auto</button>
+  <span id="stats">kilitli</span>
+</header>
+<main id="main"></main>
+
+<script type="module">
+import { AudioEngine, AUDIO_NAMES } from '../../src/engine/audio.js';
+
+// Örnek klasörü: Vite'de public/ kökte sunulur; düz http sunucusunda ../../public/audio/
+async function pickBase() {
+  for (const b of ['../../public/audio/', '/audio/']) {
+    try { const r = await fetch(b + 'whoosh_a.mp3', { method: 'HEAD' }); if (r.ok) return b; } catch (e) { /* */ }
+  }
+  return './audio/';
+}
+const E = new AudioEngine({ sampleBase: await pickBase() });
+window.E = E;
+
+const LOOP_PARAMS = {
+  searchlight_motor: ['speed'], radio_static: ['chatter'], hound_growl: ['anger'], conveyor: ['speed'], steam_leak: ['pressure'],
+  truck_engine: ['rpm'], light_buzz: ['pulse', 'pulseRate'], whisper: ['intensity'], crowd_shuffle: ['count', 'rate'],
+  crate_scrape: ['speed'], rain_on_metal: ['intensity'], wind_gust: ['strength'],
+};
+const RANGES = { pulseRate: [0.2, 3, 1], rate: [0.5, 3, 1.6] };
+
+const main = document.getElementById('main');
+const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); Object.assign(e, attrs); for (const k of kids) e.append(k); return e; };
+function section(title, note) { const s = el('section'); s.append(el('h2', { textContent: title })); if (note) s.append(el('div', { className: 'muted', textContent: note })); main.append(s); return s; }
+function btn(parent, text, fn, cls = '') { const b = el('button', { textContent: text, className: cls }); b.onclick = () => { E.unlock(); fn(b); }; parent.append(b); return b; }
+function slider(parent, name, min, max, step, val, fn) {
+  const o = el('output', { textContent: val });
+  const i = el('input', { type: 'range', min, max, step, value: val });
+  i.oninput = () => { o.textContent = (+i.value).toFixed(2); fn(+i.value); };
+  parent.append(el('label', { className: 'sl' }, name, i, o));
+  return i;
+}
+const group = (parent, buttons) => { const r = el('div', { className: 'row' }); parent.append(r); return r; };
+const exclusive = (row, b) => { for (const x of row.querySelectorAll('button')) x.classList.toggle('on', x === b); };
+
+// --- konum
+const pos = { x: 0, listener: 0 };
+let s = section('Dinleyici / konum', 'Konumsal sesler için kaynak x (m) ve kamera odağı (dinleyici).');
+slider(s, 'kaynak x', -30, 30, 0.5, 0, (v) => (pos.x = v));
+slider(s, 'dinleyici x', -30, 30, 0.5, 0, (v) => { pos.listener = v; E.setListener(v, 0); });
+const useX = () => (Math.abs(pos.x) > 0.01 || Math.abs(pos.listener) > 0.01) ? { x: pos.x, y: 0 } : {};
+
+// --- mekân
+s = section('Mekân (reverb)');
+let r = group(s);
+for (const n of AUDIO_NAMES.spaces) btn(r, n, (b) => { E.setSpace(n); exclusive(r, b); }, n === 'room' ? 'on' : '');
+
+// --- ortam
+s = section('Ortam', 'setAmbience yatağın varsayılanlarını yükler; sonra kaydırıcılar.');
+r = group(s);
+for (const n of AUDIO_NAMES.ambience) btn(r, n, (b) => { E.setAmbience(n); exclusive(r, b); });
+for (const k of AUDIO_NAMES.ambienceParams) {
+  const [mn, mx, dv] = RANGES[k] || [0, 1, k === 'pulseRate' ? 1 : 0];
+  slider(s, k, mn, mx, 0.01, dv, (v) => E.setAmbienceParam(k, v));
+}
+
+// --- müzik
+s = section('Müzik');
+r = group(s);
+const mopts = { degrade: 0, intensity: 0.5 };
+for (const n of AUDIO_NAMES.music) btn(r, n, (b) => { E.music(n, { ...mopts }); exclusive(r, b); });
+slider(s, 'degrade', 0, 1, 0.01, 0, (v) => { mopts.degrade = v; E.musicParam('degrade', v); });
+slider(s, 'intensity', 0, 1, 0.01, 0.5, (v) => { mopts.intensity = v; E.musicParam('intensity', v); });
+slider(s, 'gain', 0, 1.5, 0.01, 1, (v) => E.musicParam('gain', v));
+
+// --- stinger
+s = section('Stinger / karışım');
+r = group(s);
+for (const n of AUDIO_NAMES.stingers) btn(r, n, () => E.stinger(n));
+r = group(s);
+btn(r, 'silence(3)', () => E.silence(3));
+btn(r, 'restore', () => E.restore(1));
+btn(r, 'duck(0.6,1.5)', () => E.duck(0.6, 1.5));
+btn(r, 'silence→shock', () => { E.silence(3); setTimeout(() => E.stinger('shock'), 1400); });
+slider(s, 'master', 0, 1.5, 0.01, 1, (v) => E.setMaster(v, 0.2));
+
+// --- çocuk
+s = section('Çocuk: nefes / kalp');
+r = group(s);
+for (const n of AUDIO_NAMES.breath) btn(r, n, (b) => { E.breath(n); exclusive(r, b); });
+const hb = { bpm: 80, gain: 0 };
+slider(s, 'kalp bpm', 40, 180, 1, 80, (v) => { hb.bpm = v; E.setHeartbeat(hb.bpm, hb.gain); });
+slider(s, 'kalp gain', 0, 1, 0.01, 0, (v) => { hb.gain = v; E.setHeartbeat(hb.bpm, hb.gain); });
+
+// --- adımlar
+s = section('Ayak sesleri / iniş');
+let inten = 1, walkT = null, surf = 'dirt';
+slider(s, 'intensity', 0.2, 1.8, 0.01, 1, (v) => (inten = v));
+r = group(s);
+for (const n of AUDIO_NAMES.surfaces) btn(r, n, (b) => { surf = n; exclusive(r, b); const p = useX(); E.footstep(n, p.x, p.y, inten); });
+r = group(s);
+btn(r, 'yürü/koş (aç/kapa)', (b) => {
+  if (walkT) { clearInterval(walkT); walkT = null; b.classList.remove('on'); return; }
+  b.classList.add('on');
+  let i = 0;
+  const tick = () => { const p = useX(); E.footstep(surf, (p.x || 0) + (i++ % 2 ? 0.2 : -0.2), 0, inten); walkT = setTimeout(tick, inten > 1.2 ? 280 : 470); };
+  tick();
+});
+btn(r, 'iniş (land)', () => { const p = useX(); E.land(surf, p.x, p.y, inten); });
+
+// --- tek seferlik efektler
+s = section('Tek seferlik efektler (sfx)');
+const so = { pitch: 1, gain: 1, degraded: false };
+slider(s, 'pitch', 0.5, 2, 0.01, 1, (v) => (so.pitch = v));
+slider(s, 'gain', 0, 1.5, 0.01, 1, (v) => (so.gain = v));
+const cb = el('input', { type: 'checkbox' }); cb.onchange = () => (so.degraded = cb.checked);
+s.append(el('label', { className: 'muted' }, cb, ' sister_giggle: degraded'));
+r = group(s);
+for (const n of AUDIO_NAMES.sfx) btn(r, n, () => E.sfx(n, { ...so, ...useX() }));
+
+// --- döngüler
+s = section('Döngüler (loop)', 'Aç/kapa. Kaynak x kaydırıcısı açıkken konumu günceller.');
+const live = {};
+for (const n of AUDIO_NAMES.loops) {
+  const box = el('div');
+  const b = btn(box, n, () => {
+    if (live[n]) { live[n].stop(0.5); delete live[n]; b.classList.remove('on'); return; }
+    live[n] = E.loop(n, { x: pos.x, y: 0 }); b.classList.add('on');
+  });
+  for (const k of LOOP_PARAMS[n] || []) {
+    const [mn, mx, dv] = RANGES[k] || [0, 1, 0.5];
+    slider(box, '  ' + k, mn, mx, 0.01, dv, (v) => live[n] && live[n].setParam(k, v));
+  }
+  s.append(box);
+}
+setInterval(() => { for (const h of Object.values(live)) h.setPos(pos.x, 0); }, 100);
+
+// --- başlık
+document.getElementById('unlock').onclick = () => E.unlock();
+const pb = document.getElementById('pause');
+let paused = false;
+pb.onclick = () => { paused = !paused; E.setPaused(paused); pb.classList.toggle('on', paused); };
+const prof = document.getElementById('prof');
+const profs = ['auto', 'speaker', 'full'];
+let pi = 0;
+prof.onclick = () => { pi = (pi + 1) % 3; E.setOutputProfile(profs[pi]); prof.textContent = 'Profil: ' + profs[pi] + (E.ready ? ` (${E.outputProfile})` : ''); };
+// ilk dokunuşta kilidi aç (iOS)
+for (const ev of ['touchend', 'click', 'keydown']) window.addEventListener(ev, () => E.unlock(), { passive: true });
+setInterval(() => {
+  const st = E.stats();
+  document.getElementById('stats').textContent = `${E.ready ? 'hazır' : 'kilitli'} · ses: ${st.voices} · süreç: ${st.procs} · döngü: ${st.loops} · örnek: ${st.samples} · ${E.outputProfile}`;
+}, 300);
+window.boardReady = true;
+</script>
+</body>
+</html>

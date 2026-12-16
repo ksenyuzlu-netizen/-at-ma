@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Gölgesiz</title>
+<meta name="claude:search" content="Gölgesiz is a wordless, cinematic 2.5D puzzle-platformer for iPhone and the browser. A boy follows the truck that stole his little sister's shadow through a dark forest, a drained town and a factory, solving light-and-shadow puzzles while a mystery about his family unfolds. Moody fog, volumetric light and a music-box lullaby set the tone, in the genre of atmospheric indie adventure games.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gölgesiz">
+<meta name="theme-color" content="#05070a">
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+<div id="game"></div>
+<div id="ui"></div>
+<div id="boot">
+  <svg class="flame" viewBox="0 0 40 80" aria-hidden="true">
+    <defs><radialGradient id="fg" cx="50%" cy="70%" r="60%"><stop offset="0" stop-color="#fff3c4"/><stop offset=".45" stop-color="#ffb347"/><stop offset="1" stop-color="#ff7b00" stop-opacity="0"/></radialGradient></defs>
+    <path id="flamepath" d="M20 8 C30 30 34 44 28 58 C25 66 15 66 12 58 C6 44 10 30 20 8Z" fill="url(#fg)"/>
+    <rect x="17" y="62" width="6" height="16" rx="2" fill="#d9cdb4"/>
+  </svg>
+  <div class="bar"><i id="progress"></i></div>
+</div>
+<div id="rotate" aria-hidden="true">
+  <svg viewBox="0 0 64 64"><rect x="20" y="6" width="24" height="44" rx="4" fill="none" stroke="#9aa" stroke-width="2.5"/><path d="M8 40 a24 24 0 0 0 24 18" fill="none" stroke="#9aa" stroke-width="2.5"/><path d="M28 54l4 4-4 4" fill="none" stroke="#9aa" stroke-width="2.5"/></svg>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,100 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>GÖLGESİZ audio offline harness</title></head>
+<body>
+<pre id="log">loading…</pre>
+<script type="module">
+import { AudioEngine } from '../../src/engine/audio.js';
+import { CASES, WAV_ALWAYS } from './cases.js';
+
+const SR = 48000;
+const db = (x) => (x > 0 ? 20 * Math.log10(x) : -Infinity);
+
+function analyse(buf) {
+  const chs = [...Array(buf.numberOfChannels)].map((_, i) => buf.getChannelData(i));
+  let peak = 0, sum = 0, nan = 0, n = 0;
+  const win = Math.floor(0.4 * buf.sampleRate);
+  let stMax = 0, wsum = 0, wn = 0;
+  for (let i = 0; i < buf.length; i++) {
+    let s2 = 0;
+    for (const d of chs) {
+      const x = d[i];
+      if (!Number.isFinite(x)) { nan++; continue; }
+      const a = Math.abs(x);
+      if (a > peak) peak = a;
+      s2 += x * x;
+    }
+    sum += s2; n += chs.length;
+    wsum += s2; wn += chs.length;
+    if (wn >= win * chs.length) { stMax = Math.max(stMax, Math.sqrt(wsum / wn)); wsum = 0; wn = 0; }
+  }
+  const rms = Math.sqrt(sum / Math.max(1, n));
+  return { peak: db(peak), rms: db(rms), stMax: db(stMax), nan, silent: rms < 1e-4 * 0.316 };
+}
+
+function wavBase64(buf) {
+  const ch = buf.numberOfChannels, len = buf.length, sr = buf.sampleRate;
+  const bytes = 44 + len * ch * 2;
+  const ab = new ArrayBuffer(bytes), dv = new DataView(ab);
+  const w = (o, s) => { for (let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); dv.setUint32(4, bytes - 8, true); w(8, 'WAVE'); w(12, 'fmt ');
+  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, ch, true);
+  dv.setUint32(24, sr, true); dv.setUint32(28, sr * ch * 2, true); dv.setUint16(32, ch * 2, true); dv.setUint16(34, 16, true);
+  w(36, 'data'); dv.setUint32(40, len * ch * 2, true);
+  const data = [...Array(ch)].map((_, i) => buf.getChannelData(i));
+  let o = 44;
+  for (let i = 0; i < len; i++) for (let c = 0; c < ch; c++) { const x = Math.max(-1, Math.min(1, data[c][i] || 0)); dv.setInt16(o, x * 32767, true); o += 2; }
+  const u8 = new Uint8Array(ab);
+  let s = '';
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+async function render(c, { raw = false, samples = true, wav = false, profile = 'full' } = {}) {
+  const ctx = new OfflineAudioContext(2, Math.ceil(c.dur * SR), SR);
+  const errors = [];
+  const E = new AudioEngine({ context: ctx, manualTick: true, strict: true, sampleBase: '/public/audio/', samples, profile });
+  if (raw) {
+    // kalibrasyon: dinamik işlemeyi atla (ham seviye ölçümü)
+    E.master.disconnect(); E.master.connect(ctx.destination);
+  }
+  if (samples) await E.loadSamples();
+  const acts = [];
+  const at = (t, fn) => acts.push([t, fn]);
+  const runDue = (ts) => {
+    acts.sort((a, b) => a[0] - b[0]);
+    while (acts.length && acts[0][0] <= ts + 1e-6) {
+      const [, fn] = acts.shift();
+      try { fn(); } catch (e) { errors.push(String(e && e.stack || e)); }
+    }
+  };
+  try { c.run(E, at); } catch (e) { errors.push(String(e)); }
+  runDue(0);
+  try { E.update(); } catch (e) { errors.push(String(e)); }
+  const step = 128 * 40 / SR; // ≈ 0.107 s
+  for (let ts = step; ts < c.dur - 0.01; ts += step) {
+    ctx.suspend(ts).then(() => {
+      runDue(ctx.currentTime + step * 0.5);
+      try { E.update(); } catch (e) { errors.push(String(e && e.stack || e)); }
+      ctx.resume();
+    });
+  }
+  const t0 = performance.now();
+  const buf = await ctx.startRendering();
+  const ms = performance.now() - t0;
+  const res = { ...analyse(buf), ms, errors, voices: E._voices.length };
+  if (wav) res.wav = wavBase64(buf);
+  return res;
+}
+
+window.CASE_LIST = CASES.map((c, i) => ({ i, group: c.group, name: c.name, dur: c.dur, wav: !!c.wav || WAV_ALWAYS.has(c.name) }));
+window.runCase = async (i, opts = {}) => {
+  const c = CASES[i];
+  const main = await render(c, { wav: opts.wav, profile: opts.profile });
+  const raw = opts.raw === false ? null : await render(c, { raw: true, profile: opts.profile });
+  const fb = opts.fallback ? await render(c, { samples: false, profile: opts.profile }) : null;
+  return { ...main, rawPeak: raw ? raw.peak : null, rawRms: raw ? raw.rms : null, fallback: fb ? { peak: fb.peak, rms: fb.rms, silent: fb.silent, nan: fb.nan, errors: fb.errors } : null };
+};
+window.harnessReady = true;
+document.getElementById('log').textContent = `ready: ${CASES.length} cases`;
+</script>
+</body></html>

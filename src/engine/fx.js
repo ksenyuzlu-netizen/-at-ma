@@ -1,0 +1,211 @@
+// Görsel efektler: hacimsel ışık konileri, ışık huzmeleri, sis katmanları,
+// parçacıklar (toz, yağmur, kar, kül, kıvılcım), mürekkep (gölge) malzemesi.
+import * as THREE from 'three';
+import { softDot } from './textures.js';
+
+const NOISE_GLSL = `
+float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
+  return mix(mix(mix(h3(i+vec3(0,0,0)),h3(i+vec3(1,0,0)),f.x), mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x), f.y),
+             mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x), mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x), f.y), f.z); }`;
+
+export const shared = { time: { value: 0 } };
+
+// ---- Hacimsel ışık konisi ----
+export function makeLightCone({ length = 8, angle = 0.35, color = 0xdfe8ff, intensity = 0.35, segments = 24 } = {}) {
+  const r = Math.tan(angle) * length;
+  const g = new THREE.ConeGeometry(r, length, segments, 8, true);
+  g.translate(0, -length / 2, 0);
+  g.rotateX(-Math.PI / 2); // uç orijinde, +z yönüne açılır → lookAt (+z hedefe bakar) ile yönlendirilir
+  const m = new THREE.ShaderMaterial({
+    uniforms: { color: { value: new THREE.Color(color) }, intensity: { value: intensity }, len: { value: length }, time: shared.time, flicker: { value: 0 } },
+    vertexShader: `varying vec3 vPos; varying vec3 vN; varying vec3 vView; varying vec3 vWorld;
+      void main(){ vPos = position; vec4 w = modelMatrix * vec4(position,1.0); vWorld = w.xyz;
+        vN = normalize(mat3(modelMatrix) * normal); vView = normalize(cameraPosition - w.xyz);
+        gl_Position = projectionMatrix * viewMatrix * w; }`,
+    fragmentShader: `uniform vec3 color; uniform float intensity, len, time, flicker; varying vec3 vPos; varying vec3 vN; varying vec3 vView; varying vec3 vWorld;
+      ${NOISE_GLSL}
+      void main(){ float d = clamp(length(vPos) / len, 0.0, 1.0);
+        float rim = abs(dot(normalize(vN), vView)); rim = pow(rim, 1.6);
+        float n = n3(vWorld * 1.4 + vec3(time * 0.25, time * 0.1, 0.0)) * 0.6 + 0.4;
+        float fl = 1.0 - flicker * (0.5 + 0.5 * sin(time * 37.0) * sin(time * 13.0));
+        float a = (1.0 - d) * (1.0 - d) * rim * n * intensity * fl * smoothstep(0.0, 0.35, 1.0 - abs(dot(normalize(vN), vView)) + 0.25);
+        a *= smoothstep(0.0, 0.04, d);
+        gl_FragColor = vec4(color * a, 1.0); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+  });
+  const mesh = new THREE.Mesh(g, m);
+  mesh.renderOrder = 10;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+// ---- Pencere ışık huzmesi (düzlem, eğik) ----
+export function makeShaft({ w = 1.4, h = 6, color = 0xcfdcff, intensity = 0.25 } = {}) {
+  const g = new THREE.PlaneGeometry(w, h, 1, 1);
+  g.translate(0, -h / 2, 0);
+  const m = new THREE.ShaderMaterial({
+    uniforms: { color: { value: new THREE.Color(color) }, intensity: { value: intensity }, time: shared.time },
+    vertexShader: `varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: `uniform vec3 color; uniform float intensity, time; varying vec2 vUv; varying vec3 vW; ${NOISE_GLSL}
+      void main(){ float e = smoothstep(0.0, 0.25, vUv.x) * smoothstep(1.0, 0.75, vUv.x);
+        float v = pow(vUv.y, 1.3); float n = n3(vec3(vW.x * 2.0, vW.y * 0.5 - time * 0.1, time * 0.2)) * 0.5 + 0.5;
+        gl_FragColor = vec4(color * e * v * n * intensity, 1.0); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+  });
+  const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 9; return mesh;
+}
+
+// ---- Sis katmanı (yatay kayan gürültü) ----
+export function makeFogLayer({ w = 200, h = 14, color = 0x8794a3, opacity = 0.35, speed = 0.03, scale = 0.06 } = {}) {
+  const g = new THREE.PlaneGeometry(w, h, 1, 1);
+  const m = new THREE.ShaderMaterial({
+    uniforms: { color: { value: new THREE.Color(color) }, opacity: { value: opacity }, time: shared.time, speed: { value: speed }, scale: { value: scale } },
+    vertexShader: `varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix*vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: `uniform vec3 color; uniform float opacity, time, speed, scale; varying vec2 vUv; varying vec3 vW; ${NOISE_GLSL}
+      void main(){ vec3 p = vec3(vW.x * scale + time * speed, vW.y * scale * 2.0, time * 0.02);
+        float n = n3(p) * 0.6 + n3(p * 2.3) * 0.3 + n3(p * 5.1) * 0.1;
+        float v = smoothstep(0.0, 0.5, vUv.y) * smoothstep(1.0, 0.45, vUv.y);
+        gl_FragColor = vec4(color, clamp(n * v * opacity * 1.6 - 0.1, 0.0, 1.0)); }`,
+    transparent: true, depthWrite: false, fog: false,
+  });
+  const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 5; return mesh;
+}
+
+// ---- Parçacıklar ----
+export class Particles {
+  // type: 'dust' | 'rain' | 'snow' | 'ash' | 'embers'
+  constructor(type, count, opts = {}) {
+    this.type = type; this.count = count;
+    this.area = opts.area || new THREE.Vector3(28, 16, 10);
+    this.center = new THREE.Vector3();
+    const pos = new Float32Array(count * 3), seed = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * this.area.x;
+      pos[i * 3 + 1] = Math.random() * this.area.y;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * this.area.z;
+      seed[i] = Math.random();
+    }
+    this.pos = pos;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
+    const color = new THREE.Color(opts.color ?? (type === 'embers' ? 0xffa040 : type === 'rain' ? 0x9fb0c4 : 0xd9dee6));
+    const size = opts.size ?? ({ dust: 0.05, rain: 0.035, snow: 0.07, ash: 0.06, embers: 0.05 }[type]);
+    const m = new THREE.ShaderMaterial({
+      uniforms: { map: { value: softDot(32) }, color: { value: color }, size: { value: size }, opacity: { value: opts.opacity ?? (type === 'dust' ? 0.5 : 0.7) }, time: shared.time, stretch: { value: type === 'rain' ? 1 : 0 } },
+      vertexShader: `attribute float seed; uniform float size, time, stretch; varying float vSeed; varying float vA;
+        void main(){ vSeed = seed; vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = size * (300.0 / -mv.z) * (0.6 + seed * 0.8) * (1.0 + stretch * 1.5);
+          vA = 0.5 + 0.5 * sin(time * (0.5 + seed * 2.0) + seed * 30.0);
+          gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform sampler2D map; uniform vec3 color; uniform float opacity, stretch; varying float vSeed; varying float vA;
+        void main(){ vec2 uv = gl_PointCoord; if (stretch > 0.5) { uv.x = (uv.x - 0.5) * 6.0 + 0.5; }
+          float a = texture2D(map, uv).a * opacity * mix(1.0, vA, 0.6);
+          if (a < 0.01) discard; gl_FragColor = vec4(color * a, a); }`,
+      transparent: true, depthWrite: false, blending: type === 'embers' || type === 'dust' ? THREE.AdditiveBlending : THREE.NormalBlending, fog: false,
+    });
+    this.points = new THREE.Points(g, m);
+    this.points.frustumCulled = false;
+    this.points.renderOrder = 8;
+    this.wind = opts.wind ?? 0.3;
+  }
+  update(dt, camX, camY) {
+    const p = this.pos, A = this.area, n = this.count, t = performance.now() / 1000;
+    this.center.set(camX, camY - A.y * 0.4, 0);
+    const cx = this.center.x, cy = this.center.y;
+    for (let i = 0; i < n; i++) {
+      const j = i * 3;
+      let x = p[j], y = p[j + 1];
+      switch (this.type) {
+        case 'rain': y -= 14 * dt; x += this.wind * 3 * dt; break;
+        case 'snow': y -= 0.8 * dt; x += (Math.sin(t + i) * 0.4 + this.wind) * dt; break;
+        case 'ash': y -= 0.35 * dt; x += (Math.sin(t * 0.7 + i) * 0.3 + this.wind) * dt; break;
+        case 'embers': y += 0.6 * dt; x += Math.sin(t * 2 + i) * 0.4 * dt; break;
+        default: y += Math.sin(t * 0.3 + i) * 0.05 * dt; x += (Math.cos(t * 0.2 + i * 1.3) * 0.08 + this.wind * 0.1) * dt;
+      }
+      // kameraya göre sarmala
+      const lx = x - cx, ly = y - cy;
+      if (lx < -A.x / 2) x += A.x; else if (lx > A.x / 2) x -= A.x;
+      if (ly < 0) y += A.y; else if (ly > A.y) y -= A.y;
+      p[j] = x; p[j + 1] = y;
+    }
+    this.points.geometry.attributes.position.needsUpdate = true;
+  }
+}
+
+// ---- Patlama tipi kıvılcım/mürekkep parçacıkları ----
+export class Burst {
+  constructor(scene, max = 300) {
+    this.max = max; this.items = [];
+    const g = new THREE.BufferGeometry();
+    this.pos = new Float32Array(max * 3); this.col = new Float32Array(max * 3); this.alpha = new Float32Array(max);
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
+    g.setAttribute('alpha', new THREE.BufferAttribute(this.alpha, 1));
+    const m = new THREE.ShaderMaterial({
+      uniforms: { map: { value: softDot(32) } },
+      vertexShader: `attribute vec3 color; attribute float alpha; varying vec3 vC; varying float vA;
+        void main(){ vC = color; vA = alpha; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = 0.12 * (300.0 / -mv.z) * (0.5 + alpha); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform sampler2D map; varying vec3 vC; varying float vA;
+        void main(){ float a = texture2D(map, gl_PointCoord).a * vA; if (a < 0.01) discard; gl_FragColor = vec4(vC, a); }`,
+      transparent: true, depthWrite: false, fog: false,
+    });
+    this.points = new THREE.Points(g, m); this.points.frustumCulled = false; this.points.renderOrder = 11;
+    scene.add(this.points);
+  }
+  emit(x, y, z, n, { color = 0x000000, speed = 2, up = 1, life = 1, gravity = -2, spread = 1 } = {}) {
+    const c = new THREE.Color(color);
+    for (let i = 0; i < n; i++) {
+      if (this.items.length >= this.max) this.items.shift();
+      const a = Math.random() * Math.PI * 2;
+      const s = speed * (0.3 + Math.random() * 0.7);
+      this.items.push({ x, y, z: z + (Math.random() - 0.5) * 0.3, vx: Math.cos(a) * s * spread, vy: Math.abs(Math.sin(a)) * s * up + Math.random() * up, vz: (Math.random() - 0.5) * s * 0.3, life, t: life * (0.6 + Math.random() * 0.4), c, g: gravity });
+    }
+  }
+  update(dt) {
+    const it = this.items;
+    for (let i = it.length - 1; i >= 0; i--) {
+      const p = it[i]; p.t -= dt;
+      if (p.t <= 0) { it.splice(i, 1); continue; }
+      p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.vx *= 0.98;
+    }
+    for (let i = 0; i < this.max; i++) {
+      const p = it[i];
+      if (p) { this.pos[i * 3] = p.x; this.pos[i * 3 + 1] = p.y; this.pos[i * 3 + 2] = p.z; this.col[i * 3] = p.c.r; this.col[i * 3 + 1] = p.c.g; this.col[i * 3 + 2] = p.c.b; this.alpha[i] = p.t / p.life; }
+      else this.alpha[i] = 0;
+    }
+    const a = this.points.geometry.attributes; a.position.needsUpdate = a.color.needsUpdate = a.alpha.needsUpdate = true;
+  }
+}
+
+// ---- Mürekkep malzemesi (gölge, gölge köpekleri, anne silueti) ----
+// Kenarlar gürültüyle dalgalanır; 'flicker' ışıkta titreme; 'glow' içten parlama rengi.
+export function makeInkMaterial({ color = 0x020203, opacity = 0.92, wobble = 0.03, glow = 0x000000, glowAmt = 0 } = {}) {
+  const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: true, fog: true });
+  m.userData.u = { time: shared.time, wobble: { value: wobble }, flicker: { value: 0 }, glow: { value: new THREE.Color(glow) }, glowAmt: { value: glowAmt }, dissolve: { value: 0 } };
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, m.userData.u);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', `#include <common>\nuniform float time, wobble, flicker; varying vec3 vInkP; ${NOISE_GLSL}`)
+      .replace('#include <project_vertex>', `
+        vec3 inkW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        float inkN = n3(inkW * 3.0 + vec3(0.0, time * 1.3, time * 0.7)) - 0.5;
+        transformed += normal * inkN * (wobble + flicker * 0.08) / max(0.001, length(modelMatrix[0].xyz));
+        vInkP = inkW;
+        #include <project_vertex>`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\nuniform float time, flicker, glowAmt, dissolve; uniform vec3 glow; varying vec3 vInkP; ${NOISE_GLSL}`)
+      .replace('#include <dithering_fragment>', `
+        float inkD = n3(vInkP * 6.0 + vec3(time * 0.8, -time * 1.6, 0.0));
+        float fl = flicker * step(0.5, fract(sin(floor(time * 24.0) * 91.7) * 43758.5));
+        if (inkD < dissolve || inkD < fl * 0.7) discard;
+        gl_FragColor.rgb += glow * glowAmt * (0.6 + 0.4 * inkD);
+        #include <dithering_fragment>`);
+  };
+  return m;
+}
+
+export function applyMaterial(obj, mat) {
+  obj.traverse(o => { if (o.isMesh) { o.material = mat; o.castShadow = false; } });
+}

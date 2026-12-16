@@ -1,0 +1,5 @@
+node_modules/
+dist/
+tools/meshy/raw/
+*.log
+.DS_Store

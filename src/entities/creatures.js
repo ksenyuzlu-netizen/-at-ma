@@ -139,7 +139,9 @@ export class ShadowSelf extends Actor {
       const it = w.entities.find(e => e.interact && !e.removed && Math.abs(e.x - this.x) < (e.reach ?? 0.9) && Math.abs((e.y ?? this.y) - this.y) < 1.6 && (!e.canInteract || e.canInteract(this)));
       if (it) it.interact(this, w);
     }
-    if (!this.climbing && this.onGround) this.play(Math.abs(this.vx) > 0.2 ? 'run' : 'idle', { timeScale: Math.abs(this.vx) > 0.2 ? 0.85 : 1 });
+    if (this._actLock > 0) { this._actLock -= dt; if (Math.abs(this.vx) > 0.3) this._actLock = 0; }
+    if (this._actLock > 0) { /* kol çekme animasyonu sürüyor */ }
+    else if (!this.climbing && this.onGround) this.play(Math.abs(this.vx) > 0.2 ? 'run' : 'idle', { timeScale: Math.abs(this.vx) > 0.2 ? 0.85 : 1 });
     else if (!this.climbing && this.vy < -2) this.play('fall', { fade: 0.3 });
     this.anim.update(dt); this._sync(dt);
     this._whisper?.setPos(this.x, this.y);
@@ -339,11 +341,13 @@ export class Hound {
         if (Math.abs(dx) < 0.75 && dy < 0.9 && dy > -0.6) { boy.kill('catch'); this.mode = 'done'; this.play('bark'); w.audio.sfx('hound_bark', { x: this.x, y: this.y }); }
         if (Math.abs(dx) < 0.5) move = 0;
         const rx = moveBody(this, move, 0, w.solids);
-        if (rx.hitX && this.onGround && rx.hitX.top - this.y < 1.05) { this.vy = 6.2; this.onGround = false; }
+        if (rx.hitX && this.onGround && rx.hitX.top - this.y < 1.15) { this.vy = 6.2; this.onGround = false; } // çukurdaki köpek 1.1 m'lik kenardan çıkabilsin
         this.vy = Math.max(-15, this.vy - GRAV * dt);
         const ry = moveBody(this, 0, this.vy * dt, w.solids);
         if (ry.ground) { this.onGround = true; this.vy = 0; } else this.onGround = false;
-        this.vx = move / dt;
+        const moved = Math.abs(rx.dx ?? move) > 1e-4 && !(rx.hitX && this.onGround);
+        this.vx = moved ? move / dt : 0;
+        if (!moved) move = 0; // duvara dayanınca yerinde koşmasın: havlasın
         if (move === 0) { this.play('bark'); if (Math.random() < dt * 0.4) w.audio.sfx(Math.random() < 0.6 ? 'hound_bark' : 'hound_snarl', { x: this.x, y: this.y, gain: 0.65 }); }
         else this.play('run');
         if (dy > 1.5 && Math.abs(dx) < 2.5) { this.giveUp = (this.giveUp || 0) + dt; if (this.giveUp > 6) { this.mode = 'idle'; this.giveUp = 0; this._growl.setGain(0.35, 1); this.play('idle'); } }
@@ -454,10 +458,11 @@ export class Searchlight {
         this.locked = true; w.audio.stinger('shock');
         const target = Math.atan2(boy.y + 0.8 - this.y, boy.x - this.x);
         L.dir = target;
-        setTimeout(() => boy.kill('catch'), 700);
+        this._killIn = 0.7; // oyun zamanı: duraklatma/sinematik sırasında gerçek zamanlı zamanlayıcı ölüm tetiklemesin
       }
       if (this.locked && !boy.dead) L.dir = Math.atan2(boy.y + 0.8 - this.y, boy.x - this.x);
     }
+    if (this._killIn != null && boy && !boy.dead && !w.cutscene) { this._killIn -= dt; if (this._killIn <= 0) { this._killIn = null; boy.kill('catch'); } }
     if (this.mesh) { const m = this.mesh.userData.model; m.rotation.y = 0; this.mesh.rotation.z = 0; }
     this._motor?.setPos(this.x, this.y);
   }

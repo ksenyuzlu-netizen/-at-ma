@@ -78,7 +78,7 @@ export class Lever {
     if (this.once && this.on) return;
     this.on = !this.on;
     w.audio.sfx('lever', { x: this.x, y: this.y });
-    who.play && who.play('pull', { loop: false, fade: 0.1, timeScale: 2.5, startAt: 0.3 });
+    who.play && who.play('pull', { loop: false, fade: 0.1, timeScale: 2.5, startAt: 0.3 }); who._actLock = 0.6;
     w.tween(this.handle.rotation, 'z', this.on ? -0.6 : 0.6, 0.35, 'out');
     this.onPull && this.onPull(this.on, w, who);
   }
@@ -166,7 +166,7 @@ export class PhotoPiece {
   interact(who, w) {
     if (this.removed) return;
     this.removed = true;
-    who.play('pickup', { loop: false, fade: 0.1, timeScale: 2.2, startAt: 0.3 });
+    who.play('pickup', { loop: false, fade: 0.1, timeScale: 2.2, startAt: 0.3 }); who._actLock = 0.6;
     w.audio.sfx('photo_piece', { x: this.x, y: this.y });
     w.burst.emit(this.x, this.y + 0.2, 0.2, 20, { color: 0xffc070, speed: 0.8, up: 1.5, life: 1.2, gravity: 0.4 });
     w.scene.remove(this.mesh); this.glow.on = false;

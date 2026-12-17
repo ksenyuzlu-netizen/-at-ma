@@ -40,7 +40,7 @@ export class Boy extends Actor {
   get solids() { return this.world.solids; }
 
   kill(kind = 'catch', landed = false) {
-    if (this.dead) return;
+    if (this.dead || this.world?.game?.transitioning) return;
     this.dead = true; this.pushing = null; this.hang = null; this.onLadder = null;
     this.vx = 0;
     const w = this.world;
@@ -130,13 +130,17 @@ export class Boy extends Actor {
     const wasGround = this.onGround;
     this.vy = Math.max(-MAX_FALL, this.vy - GRAV * dt);
     let dx = this.vx * dt;
-    if (this.pushing) {
-      // kutuyu birlikte hareket ettir
-      const c = this.pushing;
-      const moved = c.tryMove(dx);
-      dx = moved;
+    let rx;
+    const pulling = this.pushing && Math.sign(dx) === -Math.sign(this.pushing.x - this.x) && dx !== 0;
+    if (pulling) {
+      // çekerken önce çocuk yürür; kutu yalnızca çocuğun gerçekten gittiği kadar gelir (sırtı duvara dayanınca kutu içine girmesin)
+      const x0 = this.x;
+      rx = moveBody(this, dx, 0, this.solids, s => s !== this.pushing.solid);
+      this.pushing.tryMove(this.x - x0);
+    } else {
+      if (this.pushing) dx = this.pushing.tryMove(dx); // iterken kutu önden gider
+      rx = moveBody(this, dx, 0, this.solids, s => s !== this.pushing?.solid);
     }
-    const rx = moveBody(this, dx, 0, this.solids, s => s !== this.pushing?.solid);
     if (this.pushing) {
       // kutuya yapış: eller yüzeyde, arada boşluk kalmasın
       const c = this.pushing, side = c.x > this.x ? 1 : -1;
@@ -144,10 +148,11 @@ export class Boy extends Actor {
       const d = want - this.x;
       if (Math.abs(d) > 0.002) moveBody(this, Math.sign(d) * Math.min(Math.abs(d), Math.max(0.04, Math.abs(d) * Math.min(1, dt * 14))), 0, this.solids, s => s !== c.solid);
     }
+    let stepped = false;
     // basamak çıkma
     if (rx.hitX && (this.onGround || this.vy < 1.5) && !this.pushing && rx.hitX.top - this.y < 0.36 && rx.hitX.top - this.y > 0) {
       const box = bodyBox(this); box.y = rx.hitX.top + 0.01; box.x += Math.sign(dx) * 0.05;
-      if (boxFree(box, this.solids)) { this.y = rx.hitX.top + 0.01; this.x += Math.sign(dx) * 0.05; }
+      if (boxFree(box, this.solids)) { this.y = rx.hitX.top + 0.01; this.x += Math.sign(dx) * 0.05; stepped = true; }
     }
     // alçak engelin üstünden sekme (koşarken otomatik)
     else if (rx.hitX && Math.abs(ax) > 0.2 && !this.pushing && !this.crawling && this.vy < 1 && rx.hitX.climb !== false) {
@@ -161,6 +166,9 @@ export class Boy extends Actor {
         this.exert = Math.min(1, this.exert + 0.1);
       }
     }
+    // duvara dayanmışken yerinde koşmasın (animasyon/ayak sesi durur)
+    this._wallBlock = !!(rx.hitX && !stepped && this.onGround && !this.vaulting && (!this.pushing || pulling) && Math.abs(rx.dx ?? dx) > 0 && Math.abs(this.vx) > 0.3);
+    if (this._wallBlock) this.vx = Math.sign(this.vx) * Math.min(Math.abs(this.vx), 0.5);
     const ry = moveBody(this, 0, this.vy * dt, this.solids, s => s !== this.pushing?.solid);
     if (ry.ground) {
       this.vaulting = false;
@@ -280,7 +288,21 @@ export class Boy extends Actor {
     if (a) a.timeScale = ay * 1.4;
     if (this.y >= l.y1 - 1.0 && ay > 0) {
       // üstten çık
-      this.onLadder = null; this.y = l.y1 + 0.01; this.x += this.facing * 0.4; this.onGround = true; this.play('idle');
+      // merdivenin çıktığı platformun gerçek üstüne, boş yere bas (çatının içine ışınlanma/titreme olmasın)
+      let best = null;
+      for (const side of [this.facing, -this.facing]) {
+        for (const s of this.solids) {
+          if (!s.enabled || s.top < l.y1 - 0.6 || s.top > l.y1 + 0.9) continue;
+          const nx = side > 0 ? Math.max(this.x + 0.4, s.x + this.w / 2 + 0.05) : Math.min(this.x - 0.4, s.right - this.w / 2 - 0.05);
+          if (nx - this.w / 2 < s.x - 0.01 || nx + this.w / 2 > s.right + 0.01 || Math.abs(nx - this.x) > 1.2) continue;
+          if (!boxFree({ x: nx - this.w / 2, y: s.top + 0.01, w: this.w, h: this.h }, this.solids)) continue;
+          if (!best || s.top > best.y) best = { x: nx, y: s.top + 0.01, side };
+        }
+        if (best) break;
+      }
+      this.onLadder = null; this.vy = 0; this.vx = 0;
+      if (best) { this.x = best.x; this.y = best.y; this.face(best.side); } else { this.y = l.y1 + 0.01; this.x += this.facing * 0.4; }
+      this.onGround = true; this.play('idle');
     } else if (this.y <= l.y0 && ay < 0) { this.onLadder = null; this.y = l.y0; this.play('idle'); }
     else if (inp.jumpPressed && Math.abs(ax) > 0.3) { this.onLadder = null; this.vx = Math.sign(ax) * 2; this.vy = 3; this.face(Math.sign(ax)); }
     if (Math.floor(this.y * 3) !== this._lstep) { this._lstep = Math.floor(this.y * 3); this.world.audio.footstep('wood', this.x, this.y, 0.4); }
@@ -311,7 +333,9 @@ export class Boy extends Actor {
 
   _animate(dt, ax) {
     if (this._landLock > 0) { this._landLock -= dt; this.vx *= 0.6; return; }
-    const sp = Math.abs(this.vx);
+    const sp = this._wallBlock ? 0 : Math.abs(this.vx);
+    // kol çekme / eşya alma tek seferlik animasyonu aynı karede bekleme animasyonuyla ezilmesin
+    if (this._actLock > 0) { this._actLock -= dt; if (sp < 0.3 && this.onGround) return; this._actLock = 0; }
     if (!this.onGround) {
       if (this.vy < -3 && this.airTime > 0.3) this.play('fall', { fade: 0.3, timeScale: 1.2 });
       return;
@@ -331,7 +355,7 @@ export class Boy extends Actor {
   }
 
   _footsteps(dt, scripted = false) {
-    const sp = Math.abs(this.vx);
+    const sp = this._wallBlock && !scripted ? 0 : Math.abs(this.vx);
     if (!scripted && (!this.onGround || sp < 0.1)) { this.stepDist = 0.25; return; }
     if (sp < 0.1) return;
     this.stepDist += sp * dt;

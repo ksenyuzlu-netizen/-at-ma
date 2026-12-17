@@ -93,8 +93,8 @@ export const TOWN = {
     const gate1 = w.add(new Door(30, 0, { w: 0.4, h: 3.0, model: 'gate' }));
     gate1.solid.grate = true; gate1.solid.climb = false;
     w.block(26, 3.0, 8.5, 0.4, { mat: 'concrete', tex: 'brick', color: '#4d403a', depth: 3, front: 0.6 });
-    w.prop('streetlamp', 31.6, 0, -0.9, { height: 3.6 });
-    townLamp(31.6, 3.3, { angle: 0.36, range: 4.2 });
+    w.prop('streetlamp', 31.6, 0, -0.9, { height: 2.95 });
+    townLamp(31.6, 2.8, { angle: 0.36, range: 3.7 }); // tavan bloğunun (y 3.0) altında: ışık ışınları tavanın içinden başlamasın
     w.add(new Lever(33.6, 0, { onPull: () => gate1.open(w) }));
     cpTrigger(w, 1, 38);
 
@@ -177,6 +177,9 @@ export const TOWN = {
     w.prop('streetlamp', 144.6, 0, -0.8, { height: 3.8 });
     townLamp(144.6, 3.6, { range: 4.4 });
     cpTrigger(w, 4, 149, 2, 10);
+    // çatı aralarına düşen çocuk 4–5.6 m duvarlar arasında mahsur kalıyordu: bu dar avlular ölümcül düşüş sayılır
+    when(w, () => { const b = w.boy; return b && !b.dead && b.onGround && b.y < 1 && ((b.x > 122 && b.x < 124.2) || (b.x > 132.7 && b.x < 134.5) || (b.x > 143.5 && b.x < 146.5)); },
+      () => w.boy.kill('fall', true));
     w.block(160, 0, 4, 2.0, { mat: 'concrete', tex: 'brick', color: '#463a34', depth: 4, front: 0.6 });
     // fabrika avlusuna inen boru
     w.trigger(166, -1, 1, 10, () => toFactory(w, game));

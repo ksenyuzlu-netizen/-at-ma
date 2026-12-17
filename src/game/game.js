@@ -51,6 +51,8 @@ export class Game {
     this.transitioning = true;
     if (this.world) { this.world.dispose(); }
     this.audio.resetScene?.();
+    // önceki sahnede yarım kalan sinematik girdiyi kilitli bırakmasın (yeniden başlatma, menü, sinematikte ölüm)
+    this.director.running = 0; this.input.locked = false; this.input.setTouchVisible?.(true);
     this.level = L;
     this._dying = false;
     const w = this.world = new World(this);
@@ -100,7 +102,7 @@ export class Game {
   // ---------------- Ölüm ----------------
   onBoyDeath(kind) {
     const w = this.world, p = this.renderer.post;
-    if (this._dying) return;
+    if (this._dying || this.transitioning) return; // bölüm geçişinde (ör. fabrika çıkışı çukuru) ölüm sayılmaz
     this._dying = true;
     if (w.shadow) { w.remove(w.shadow); w.shadow = null; }
     w.controlled = w.boy;

@@ -21,7 +21,7 @@ export const FOREST = {
     fogLayers: [{ y: 3, z: -22, opacity: 0.16, h: 9, color: 0x3e4b55 }, { y: 8, z: -46, opacity: 0.24, h: 16, color: 0x4a5864 }],
     ambience: 'forest', space: 'forest', ambParams: { wind: 0.5, rain: 0.35 }, surface: 'dirt',
   },
-  checkpoints: [{ x: 2, y: 0 }, { x: 57, y: -1.6 }, { x: 112, y: 1.7 }, { x: 149, y: 0 }, { x: 192, y: 0 }],
+  checkpoints: [{ x: 2, y: 0 }, { x: 57, y: -1.6 }, { x: 112, y: 1.7 }, { x: 145.5, y: 0 }, { x: 192, y: 0 }],
   build(w, cp, game) {
     const f = w.flags;
     w.killY = -9;
@@ -126,7 +126,7 @@ export const FOREST = {
     w.add(new Crate(75, 0, { w: 1.1, h: 1.0 }));
     // kovalamaca köpeği: raf altındaki karanlıktan fırlar
     w.trigger(94.5, -1, 1, 6, () => {
-      const h = w.add(new Hound(79.5, 0, { sleeping: false, facing: 1, radius: 40 }));
+      const h = w.add(new Hound(81.2, 2.3, { sleeping: false, facing: 1, radius: 40 })); // setin üstündeki karanlıktan: 2.3 m'lik duvarın arkasında kalıp boşa koşmasın
       h.wake();
       w.audio.music?.('chase', { intensity: 0.6 });
       f.chaseHound = h;
@@ -140,10 +140,11 @@ export const FOREST = {
       t.driveTo(175, 7).then(() => w.remove(t));
       after(w, 2.2, () => { w.camera.shake(0.18, 1.4); w.audio.sfx('thud', { x: 137, y: 1, gain: 0.8 }); w.burst.emit(137.5, 0.35, 0.3, 40, { color: 0x6a6052, speed: 0.4, up: 0.1, life: 1.5, gravity: -3 }); });
     });
-    cpTrigger(w, 3, 148);
+    cpTrigger(w, 3, 145.5);
 
     // ---------------- Projektörlü tarla ----------------
     const sl = f.sl = w.add(new Searchlight(181, 9.5, { a0: -2.86, a1: -1.78, period: 7.5, range: 34, angle: 0.085, z: -1.2, height: 2.6 }));
+    sl.t = sl.period / 2; // yüklenince ışık uzak uçta başlar: cp3 (x=145.5, menzil dışı) doğuş noktası ilk saniyelerde taranmaz
     w.deco(181, 3.7, -1.6, 1.2, 7.4, 1.2, { tex: 'metal', color: '#2c2f33' });
     for (const dx of [-1.4, 1.4]) w.deco(181 + dx * 0.5, 3.7, -1.6, 0.12, 7.6, 0.12, { tex: 'metal', color: '#1e2022', rotZ: dx * 0.08 });
     w.trigger(184, -1, 1, 8, () => capture(w, game));

@@ -16,7 +16,7 @@ export const TOWN = {
     sky_gradient: [[0, '#08090b'], [0.55, '#1b2026'], [1, '#3a3f45']],
     grade: { exposure: 1.12, bloom: 0.7, desat: 0.5, lift: [0.025, 0.028, 0.03], tint: [1.0, 0.99, 0.96], vignette: 0.62, grain: 0.055, contrast: 1.1 },
     particles: [['rain', 700, { opacity: 0.4, wind: 0.2 }], ['dust', 80]],
-    fogLayers: [{ y: 1.4, z: -5, opacity: 0.22 }, { y: 4, z: -16, opacity: 0.35, w: 400 }],
+    fogLayers: [{ y: 1.2, z: -8, opacity: 0.16, h: 6, color: 0x39424c }, { y: 6, z: -26, opacity: 0.22, h: 14, color: 0x313a44 }],
     ambience: 'town', space: 'street', ambParams: { rain: 0.55, pulse: 0.7, pulseRate: 0.7, crowd: 0.2 }, surface: 'concrete',
   },
   checkpoints: [{ x: 2, y: 0 }, { x: 39, y: 0 }, { x: 63, y: 0 }, { x: 111, y: 0 }, { x: 150, y: 4.2 }],
@@ -50,7 +50,22 @@ export const TOWN = {
         m.position.set(wx0 + ci * 1.3, tall * 0.3 + ri * 1.25, -3.9 - R() * 0.05); w.scene.add(m);
       }
     }
-    for (let x = -10; x < 230; x += 9 + R() * 4) w.prop(R() < 0.5 ? 'house' : 'house2', x, 0, -16 - R() * 4, { height: 12 + R() * 6, dark: 0.3 });
+    // arka sıra: koyu siluet evler + seyrek yanan pencereler (boşluklar düz gri duvar gibi görünmesin)
+    const winFar = new THREE.MeshBasicMaterial({ color: 0xd8a860, fog: true });
+    const winGeoF = new THREE.PlaneGeometry(0.6, 0.85);
+    for (let x = -10; x < 230; x += 9 + R() * 4) {
+      const z = -16 - R() * 4, hgt = 12 + R() * 6;
+      w.prop(R() < 0.5 ? 'house' : 'house2', x, 0, z, { height: hgt, dark: 0.22, castShadow: false });
+      for (let k = 0; k < 4; k++) {
+        if (R() < 0.45) continue;
+        const m = new THREE.Mesh(winGeoF, R() < 0.5 ? winFar : winDark);
+        m.position.set(x + (R() - 0.5) * 3, hgt * (0.25 + R() * 0.45), z + 2.2); w.scene.add(m);
+      }
+    }
+    // en arkada şehir silueti: bacalar, çatılar — gökyüzü ile evler arasında düz boşluk kalmasın
+    { const pts = []; let px = -40; const R2 = rng(77);
+      while (px < 260) { const hh = 9 + R2() * 9; pts.push([px, hh]); px += 3 + R2() * 6; pts.push([px, hh]); if (R2() < 0.3) { pts.push([px, hh + 4 + R2() * 4]); pts.push([px + 0.8, hh + 4 + R2() * 4]); px += 0.8; } }
+      w.silhouette(pts, -34, 0x171b20, { base: -2 }); }
     w.updaters.push((dt, ww) => {
       const ph = (ww.time * PULSE) % 1; const beat = Math.exp(-ph * 7) + 0.6 * (ph > 0.22 ? Math.exp(-(ph - 0.22) * 9) : 0);
       const fade = 1 - Math.min(0.55, Math.max(0, (ww.boy?.x ?? 0) / 330));

@@ -184,7 +184,7 @@ export const BEDS = {
     rain: 'leaves',
   },
   town: {
-    level: 0.6,
+    level: 0.42,
     defaults: { rain: 0.5, wind: 0.2, crowd: 0.4, pulse: 0, pulseRate: 1 },
     build(b) {
       const v = b.v, t = v.t;
@@ -195,9 +195,9 @@ export const BEDS = {
       v.mod(mg.gain, 0.03, 0.2, t);
       v.chain(m, mb, mg); mg.connect(v.in);
       // senkron nabız gibi atan sokak lambaları
-      // (iki lamba grubu: 100 Hz şebeke vızıltısı + balast "cızırtısı"; ikisi de aynı nabızla atar)
-      const bz = v.osc('sawtooth', 100, t), bh = v.f('highpass', 250, 0.7), bpk = v.f('peaking', 1200, 1.5, 6), bpk2 = v.f('peaking', 2600, 4, 8), bg = v.g(0.26);
-      const bz2 = v.osc('square', 100.4, t), bz2g = v.g(0.05);
+      // (iki lamba grubu: 110 Hz (La, müzikle uyumlu) vızıltı + balast "cızırtısı"; ikisi de aynı nabızla atar)
+      const bz = v.osc('sawtooth', 110, t), bh = v.f('highpass', 250, 0.7), bpk = v.f('peaking', 1200, 1.5, 6), bpk2 = v.f('peaking', 2600, 4, 8), bg = v.g(0.26);
+      const bz2 = v.osc('square', 110.4, t), bz2g = v.g(0.05);
       const arc = v.noise('white', t), ab = v.f('bandpass', 5000, 0.6), ag = v.g(0.02);
       const lg = v.g(1), lpn = v.panNode(0.3);
       v.chain(bz, bh, bpk, bpk2, bg); bz2.connect(bz2g); bz2g.connect(bh); bg.connect(lg); v.chain(arc, ab, ag); ag.connect(lg);
@@ -232,9 +232,9 @@ export const BEDS = {
       const v = b.v, t = v.t;
       // elektrik uğultusu + büyük salon havası
       const mg = v.g(0);
-      const e1 = v.osc('sawtooth', 50, t), el = v.f('lowpass', 320, 0.8), eg = v.g(0.08);
+      const e1 = v.osc('sawtooth', 55, t), el = v.f('lowpass', 320, 0.8), eg = v.g(0.08);
       v.chain(e1, el, eg); eg.connect(mg);
-      const e2 = v.osc('sine', 150, t), e2g = v.g(0.02); e2.connect(e2g); e2g.connect(mg);
+      const e2 = v.osc('sine', 110, t), e2g = v.g(0.02); e2.connect(e2g); e2g.connect(mg);
       const air = v.noise('brown', t), al = v.f('lowpass', 200, 0.7), ap = v.g(2), aw = v.ws('warm'), ag = v.g(0.12);
       v.chain(air, al, ap, aw, ag); ag.connect(v.in);
       // konveyör
@@ -326,7 +326,7 @@ export const BEDS = {
     build(b) {
       const v = b.v, t = v.t;
       roomTone(b, 0.022, 1500);
-      const h = v.osc('sine', 60, t), hp = v.g(1.5), hw = v.ws('warm'), hg = v.g(0.006);
+      const h = v.osc('sine', 55, t), hp = v.g(1.5), hw = v.ws('warm'), hg = v.g(0.006);
       v.chain(h, hp, hw, hg); hg.connect(v.in);
       b.every([12, 30], (tt) => b.event(tt, { pan: rnd(-0.8, 0.8), dist: 0.5, g: 0.5 }, (e) => EVT.settle(e, tt)));
     },

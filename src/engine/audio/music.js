@@ -320,20 +320,20 @@ export const STINGERS = {
     v.smp('drum_big', { t, g: 0.6, rate: 0.85 });
     v.smp('slam', { t, g: 0.35, rate: 0.7 });
     v.hit({ t, type: 'highpass', f: 1500, d: 0.05, g: 0.6 });
-    metalHit(v, t, 150, 0.9, 1.4);
-    const bp = v.f('bandpass', 2300, 0.6), hp = v.f('highpass', 700, 0.7), sg = v.g(1);
-    v.chain(bp, hp, sg); sg.connect(v.in);
-    for (let i = 0; i < 6; i++) {
-      const m = 83 + i + rnd(-0.3, 0.3);
-      const o = v.osc('sawtooth', mtof(m), t, t + 2.3);
+    metalHit(v, t, 146.8, 0.6, 1.4);
+    // küme Re'ye oturur (D5–A5 arası, b2/b6 renkleri), alçak geçiren ile yumuşatılır: çığlık değil, yay ürpertisi
+    const bp = v.f('bandpass', 1300, 0.5), lp = v.f('lowpass', 2600, 0.6), sg = v.g(0.7);
+    v.chain(bp, lp, sg); sg.connect(v.in);
+    [74, 75, 77, 80, 81].forEach((m) => {
+      const o = v.osc(rnd() < 0.5 ? 'sawtooth' : 'triangle', mtof(m + rnd(-0.15, 0.15)), t, t + 2.3);
       o.detune.setValueAtTime(0, t);
-      o.detune.linearRampToValueAtTime(rnd(-250, 200), t + 1.8);
-      v.lfo(o.detune, rnd(25, 45), rnd(6.5, 9), t, t + 2.3);
-      const g = v.g(0); envH(g.gain, t, 0.006, 0.16, 0.15, 1.9);
+      o.detune.linearRampToValueAtTime(rnd(-60, -20), t + 1.8);
+      v.lfo(o.detune, rnd(10, 18), rnd(5, 6.5), t, t + 2.3);
+      const g = v.g(0); envH(g.gain, t, 0.01, 0.12, 0.15, 1.9);
       o.connect(g); g.connect(bp);
-    }
-    v.hit({ t, a: 0.006, h: 0.15, d: 1.6, type: 'bandpass', f: 3500, q: 2, g: 0.12 });
-    v.creak({ t: t + 0.05, dur: 1.0, f0: 60, f1: 120, g: 0.08, modes: [[1800, 30, 1], [3700, 35, 0.5]], rasp: 0.1 });
+    });
+    v.hit({ t, a: 0.006, h: 0.12, d: 1.4, type: 'bandpass', f: 2400, q: 1.5, g: 0.06 });
+    v.creak({ t: t + 0.05, dur: 0.9, f0: 55, f1: 110, g: 0.04, modes: [[880, 30, 1], [1760, 35, 0.4]], rasp: 0.06 });
     return { len: 2.4, duck: 0.6 };
   },
 
@@ -368,17 +368,18 @@ export const STINGERS = {
   dread(v) {
     const t = v.t;
     v.in.gain.value *= 0.4;
-    v.tone({ t, f: 41, a: 2.5, h: 1, d: 2.5, g: 0.45, sat: 'warm', satGain: 2.5 });
-    v.tone({ t, type: 'triangle', f: 82, a: 2.5, h: 1, d: 2.2, g: 0.07 });
-    v.tone({ t, f: 123, a: 2.6, h: 0.8, d: 2, g: 0.03 });
+    // Re pedalı (müzikle aynı ton): D1 + D2 + A2
+    v.tone({ t, f: 36.71, a: 2.5, h: 1, d: 2.5, g: 0.45, sat: 'warm', satGain: 2.5 });
+    v.tone({ t, type: 'triangle', f: 73.42, a: 2.5, h: 1, d: 2.2, g: 0.07 });
+    v.tone({ t, f: 110, a: 2.6, h: 0.8, d: 2, g: 0.03 });
     // zengin harmonikli hırıltı: telefonda alt basın "duyulan gölgesi"
-    const gr = v.tone({ t, type: 'sawtooth', f: 41, a: 2.8, h: 0.8, d: 2.3, g: 0.05, lp: 700 });
+    const gr = v.tone({ t, type: 'sawtooth', f: 36.71, a: 2.8, h: 0.8, d: 2.3, g: 0.05, lp: 700 });
     v.mod(gr.o.detune, 20, 0.6, t, t + 6.2);
     v.smp('rumble', { t, g: 0.5, a: 0.8 });
     const far = v.f('lowpass', 2200, 0.7), fw = v.g(0.6);
     far.connect(v.in); far.connect(fw); fw.connect(v.eng.reverbIn);
     v.creak({ t: t + 0.8, dur: 3, f0: 8, f1: 22, g: 0.3, modes: [[160, 20, 1], [370, 25, 0.6], [820, 30, 0.35], [1500, 35, 0.2]], rasp: 0.08, dest: far });
-    for (const f of [1975.5, 2093]) v.tone({ t, f, a: 2, h: 1, d: 3, g: 0.006 });
+    for (const f of [1760, 1864.66]) v.tone({ t, f, a: 2, h: 1, d: 3, g: 0.005 });
     return { len: 6, duck: 0.35 };
   },
 

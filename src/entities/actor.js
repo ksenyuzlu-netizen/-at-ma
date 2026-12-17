@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { instance, Animator } from '../engine/assets.js';
 
+const _v0 = new THREE.Vector3(), _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _v4 = new THREE.Vector3();
+const _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
+
 export class Actor {
   constructor(model, { x = 0, y = 0, z = 0, height = 1.7, facing = 1, w = 0.5, h } = {}) {
     this.modelName = model;
@@ -82,6 +85,33 @@ export class Actor {
       }
     }
   }
+
+  bone(n) {
+    const B = (this._bones ||= {});
+    if (!(n in B)) { let b = null; this.holder.traverse(o => { if (!b && o.isBone && o.name === n) b = o; }); B[n] = b; }
+    return B[n];
+  }
+
+  // İki kemikli kol IK'sı (CCD): eli dünya uzayındaki bir noktaya uzatır. side: 'Left' | 'Right'.
+  // tx/ty hedef; z verilmezse elin kendi z'si korunur. wgt 0..1 karışım.
+  reachHand(side, tx, ty, tz = null, wgt = 1) {
+    const hand = this.bone(side + 'Hand'), fore = this.bone(side + 'ForeArm'), arm = this.bone(side + 'Arm');
+    if (!hand || !fore || !arm || wgt <= 0) return;
+    this.holder.updateMatrixWorld(true);
+    const T = hand.getWorldPosition(_v0); if (tz != null) T.z = tz;
+    const cur = _v3.copy(T);
+    T.set(cur.x + (tx - cur.x) * wgt, cur.y + (ty - cur.y) * wgt, T.z);
+    for (let it = 0; it < 4; it++) for (const j of [fore, arm]) {
+      const jp = j.getWorldPosition(_v1), hp = hand.getWorldPosition(_v2);
+      const a = hp.sub(jp), b = _v4.copy(T).sub(jp);
+      if (a.lengthSq() < 1e-8 || b.lengthSq() < 1e-8) continue;
+      _q0.setFromUnitVectors(a.normalize(), b.normalize());
+      j.getWorldQuaternion(_q1); j.parent.getWorldQuaternion(_q2).invert();
+      j.quaternion.copy(_q2.multiply(_q0).multiply(_q1));
+      j.updateMatrixWorld(true);
+    }
+  }
+  handPos(side, out = new THREE.Vector3()) { const h = this.bone(side + 'Hand'); this.holder.updateMatrixWorld(true); return h ? h.getWorldPosition(out) : out.set(this.x, this.y + 1, this.z); }
 
   // Bir kemiğe nesne bağla (atkı gibi)
   attach(boneName, obj) {

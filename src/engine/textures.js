@@ -32,6 +32,50 @@ export function makeTexture(kind, opts = {}) {
   if (kind === 'dirt' || kind === 'grass' || kind === 'snow') {
     valueNoise(ctx, S, S, 32, 40, r); valueNoise(ctx, S, S, 8, 26, r); valueNoise(ctx, S, S, 2, 18, r);
     for (let i = 0; i < 260; i++) { ctx.fillStyle = `rgba(0,0,0,${r() * 0.25})`; ctx.fillRect(r() * S, r() * S, 1 + r() * 3, 1 + r() * 2); }
+  } else if (kind === 'forest') {
+    // orman tabanı: toprak + çürümüş yapraklar + dal parçaları + çakıl
+    valueNoise(ctx, S, S, S / 6, 46, r); valueNoise(ctx, S, S, 12, 22, r); valueNoise(ctx, S, S, 3, 14, r);
+    const leafCols = ['#5a4026', '#6b4a24', '#4a3a22', '#3d3423', '#74552c', '#2e3322', '#4a4a2a'];
+    for (let i = 0; i < S * 1.6; i++) {
+      const x = r() * S, y = r() * S, l = 2 + r() * S / 60, a = r() * 6.3;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+      ctx.globalAlpha = 0.35 + r() * 0.5; ctx.fillStyle = leafCols[(r() * leafCols.length) | 0];
+      ctx.beginPath(); ctx.ellipse(0, 0, l, l * (0.35 + r() * 0.25), 0, 0, 7); ctx.fill();
+      ctx.globalAlpha *= 0.5; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(-l, 0); ctx.lineTo(l, 0); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < 70; i++) { // dallar
+      ctx.strokeStyle = `rgba(${30 + r() * 30 | 0},${24 + r() * 20 | 0},${16 + r() * 12 | 0},${0.6 + r() * 0.4})`; ctx.lineWidth = 0.8 + r() * 2;
+      let x = r() * S, y = r() * S; ctx.beginPath(); ctx.moveTo(x, y); const a = r() * 6.3, L = 8 + r() * S / 10;
+      for (let k = 0; k < 3; k++) { x += Math.cos(a + (r() - 0.5) * 0.6) * L / 3; y += Math.sin(a + (r() - 0.5) * 0.6) * L / 3; ctx.lineTo(x, y); } ctx.stroke();
+    }
+    for (let i = 0; i < 140; i++) { // çakıl
+      const x = r() * S, y = r() * S, rr = 1 + r() * 3.5, g = 70 + r() * 50 | 0;
+      ctx.fillStyle = `rgba(0,0,0,.45)`; ctx.beginPath(); ctx.ellipse(x + 1, y + 1.2, rr, rr * 0.75, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = `rgb(${g},${g - 4},${g - 10})`; ctx.beginPath(); ctx.ellipse(x, y, rr, rr * 0.75, r(), 0, 7); ctx.fill();
+    }
+    for (let i = 0; i < 120; i++) { ctx.fillStyle = `rgba(70,80,40,${r() * 0.35})`; ctx.fillRect(r() * S, r() * S, 1, 3 + r() * 6); } // filiz
+  } else if (kind === 'bark') {
+    for (let x = 0; x < S; x++) { const v = Math.sin(x * 0.21 + Math.sin(x * 0.037) * 5) * 18 + Math.sin(x * 0.9) * 6; ctx.fillStyle = `rgba(0,0,0,${0.18 + v / 90})`; ctx.fillRect(x, 0, 1, S); }
+    valueNoise(ctx, S, S, 24, 30, r); valueNoise(ctx, S, S, 4, 18, r);
+    for (let i = 0; i < 60; i++) { ctx.fillStyle = 'rgba(0,0,0,.4)'; const x = r() * S; ctx.fillRect(x, r() * S, 1.5 + r() * 2, 10 + r() * 60); }
+    for (let i = 0; i < 30; i++) { ctx.fillStyle = `rgba(70,90,50,${r() * 0.3})`; ctx.beginPath(); ctx.ellipse(r() * S, r() * S, 4 + r() * 14, 3 + r() * 8, 0, 0, 7); ctx.fill(); } // yosun
+  } else if (kind === 'hay') {
+    valueNoise(ctx, S, S, 32, 30, r);
+    for (let i = 0; i < S * 5; i++) {
+      const x = r() * S, y = r() * S, l = 6 + r() * 26, a = (r() - 0.5) * 0.5;
+      const L = 90 + r() * 80 | 0; ctx.strokeStyle = `rgba(${L},${L * 0.82 | 0},${L * 0.5 | 0},${0.25 + r() * 0.5})`; ctx.lineWidth = 0.6 + r();
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); ctx.stroke();
+    }
+    for (let i = 0; i < 4; i++) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(0, (i + 0.5) * S / 4, S, 2); } // ip
+  } else if (kind === 'hayend') {
+    valueNoise(ctx, S, S, 24, 24, r);
+    for (let k = 0; k < 2200; k++) {
+      const rad = Math.sqrt(r()) * S * 0.5, a = r() * 6.3, x = S / 2 + Math.cos(a) * rad, y = S / 2 + Math.sin(a) * rad;
+      const L = 80 + r() * 90 | 0; ctx.strokeStyle = `rgba(${L},${L * 0.8 | 0},${L * 0.5 | 0},.6)`; ctx.lineWidth = 0.8;
+      ctx.beginPath(); ctx.arc(S / 2, S / 2, rad, a, a + 0.15 + r() * 0.3); ctx.stroke();
+    }
   } else if (kind === 'concrete') {
     valueNoise(ctx, S, S, 48, 30, r); valueNoise(ctx, S, S, 6, 14, r);
     ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 1;

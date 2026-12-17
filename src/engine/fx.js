@@ -65,7 +65,7 @@ export function makeFogLayer({ w = 200, h = 14, color = 0x8794a3, opacity = 0.35
     fragmentShader: `uniform vec3 color; uniform float opacity, time, speed, scale; varying vec2 vUv; varying vec3 vW; ${NOISE_GLSL}
       void main(){ vec3 p = vec3(vW.x * scale + time * speed, vW.y * scale * 2.0, time * 0.02);
         float n = n3(p) * 0.6 + n3(p * 2.3) * 0.3 + n3(p * 5.1) * 0.1;
-        float v = smoothstep(0.0, 0.5, vUv.y) * smoothstep(1.0, 0.45, vUv.y);
+        float v = smoothstep(0.0, 0.5, vUv.y) * smoothstep(1.0, 0.45, vUv.y) * smoothstep(0.0, 0.2, vUv.x) * smoothstep(1.0, 0.8, vUv.x);
         gl_FragColor = vec4(color, clamp(n * v * opacity * 1.6 - 0.1, 0.0, 1.0)); }`,
     transparent: true, depthWrite: false, fog: false,
   });

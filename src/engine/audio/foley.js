@@ -103,13 +103,37 @@ function toeLayer(v, s, t, I, b) {
   }
 }
 
+// Kayıtlı ayak sesleri (CC0). Çocuk ayağı: hafif yukarı perde, yürürken yumuşak (alçak geçiren).
+const STEP_SMP = { dirt: ['st_dirt', 10], grass: ['st_grass', 5], wood: ['st_wood', 5], concrete: ['st_conc', 5], carpet: ['st_carpet', 5], snow: ['st_grass', 5], metal: ['st_conc', 5], grate: ['st_conc', 5], glass: ['st_conc', 5] };
+const _lastStep = {};
+function pickStep(s) {
+  const e = STEP_SMP[s]; if (!e) return null;
+  let i = rndi(0, e[1] - 1); if (i === _lastStep[s]) i = (i + 1) % e[1];
+  _lastStep[s] = i; return e[0] + i;
+}
+/** Kayıtlı ayak sesi; örnek yoksa false döner (prosedürel yedeğe düşülür) */
+function stepSample(v, s, t, I, g = 1) {
+  const key = pickStep(s);
+  if (!key || !v.eng.sample(key)) return false;
+  const run = clamp((I - 0.6) / 0.8, 0, 1);
+  v.smp(key, { t, g: (0.22 + 0.2 * run) * g, rate: rnd(1.05, 1.16), f: 2400 + 5600 * run, type: 'lowpass' });
+  // orman tabanı: toprağa ince yaprak hışırtısı
+  if (s === 'dirt' && v.eng.sample('st_grass0') && chance(0.7)) v.smp(pickStep('grass'), { t: t + 0.01, g: 0.12 * g, rate: rnd(1.1, 1.3), f: 5000, type: 'lowpass' });
+  // metal/ızgara: kayıtlı adımın üstüne çınlama
+  if (s === 'metal') v.modes({ t, f: rnd(330, 430), ratios: [1, 2.76, 5.4, 8.93], decays: [0.3, 0.2, 0.14, 0.1], gains: [1, 0.6, 0.45, 0.3], g: 0.03 * g, jit: 0.02 });
+  if (s === 'grate') v.modes({ t, f: rnd(135, 160), ratios: [1, 2.1, 3.4, 5.2], decays: [0.24, 0.16, 0.1, 0.07], gains: [1, 0.6, 0.4, 0.25], g: 0.05 * g });
+  if (s === 'glass') for (let i = 0; i < 3; i++) v.modes({ t: t + rnd(0, 0.07), f: rnd(3000, 6500), ratios: [1, 2.43], decays: [0.06, 0.03], gains: [1, 0.4], g: rnd(0.01, 0.025) * g });
+  return true;
+}
+
 export function footstep(v, surface, intensity = 1) {
   const s = SURFACES.includes(surface) ? surface : 'dirt';
   const I = clamp(intensity, 0.1, 2);
   const b = 0.85 + 0.2 * I;
-  v.in.gain.value *= s === 'snow' || s === 'carpet' ? 2.6 : 1.9;
-  v.p *= rnd(0.93, 1.07);
   const t = v.t;
+  if (stepSample(v, s, t, I)) return;
+  v.in.gain.value *= (s === 'snow' || s === 'carpet' ? 2.6 : 1.9) * 0.35;
+  v.p *= rnd(0.93, 1.07);
   stepLayer(v, s, t, I, b);
   const toe = rnd(0.04, 0.075) / (0.6 + 0.4 * I);
   if (I < 1.3 || chance(0.5)) toeLayer(v, s, t + toe, I, b);
@@ -119,10 +143,11 @@ export function land(v, surface, intensity = 1) {
   const s = SURFACES.includes(surface) ? surface : 'dirt';
   const I = clamp(intensity, 0.2, 2);
   const t = v.t;
-  v.in.gain.value *= 1.4;
-  // iki ayak
-  stepLayer(v, s, t, I * 1.25, 1);
-  stepLayer(v, s, t + rnd(0.018, 0.045), I * 0.9, 0.95);
+  v.in.gain.value *= 0.7;
+  // iki ayak (kayıtlı, yoksa prosedürel)
+  if (!stepSample(v, s, t, I * 1.3, 1.3)) stepLayer(v, s, t, I * 1.25, 1);
+  if (!stepSample(v, s, t + rnd(0.018, 0.045), I, 0.9)) stepLayer(v, s, t + rnd(0.018, 0.045), I * 0.9, 0.95);
+  v.smp('soft' + rndi(0, 4), { t, g: 0.22 * I, rate: rnd(0.85, 1.0), f: 1800, type: 'lowpass' });
   // gövde
   v.tone({ t, f: 72, f2: 40, fd: 0.12, d: 0.2, g: 0.32 * I, sat: 'warm', satGain: 2 });
   v.hit({ t, kind: 'brown', type: 'lowpass', f: 260, d: 0.16, g: 0.55 * I });

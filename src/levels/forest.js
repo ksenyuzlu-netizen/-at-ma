@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Hunter, Hound, Searchlight, ShadowSelf } from '../entities/creatures.js';
 import { Crate, Lever, Door } from '../entities/objects.js';
 import { Truck, factoryHorizon, scatter, trunk, hangingShoe, photo, cpTrigger, wall, after, when, shockBeat } from './kit.js';
+import { Terrain, grass, stones, log, hayBale } from './nature.js';
 
 const GROUND = '#4b4d42';
 
@@ -12,82 +13,105 @@ export const FOREST = {
   id: 'forest',
   unlocksShadow: 4,
   env: {
-    fog: 0x18211f, fogDensity: 0.032, bg: 0x0c1113, hemi: 0.42, sky: 0x6a8090, ground: 0x1a1c16, moon: 1.25, moonColor: 0xa8bcd8, fill: 1.6,
+    fog: 0x18211f, fogDensity: 0.032, bg: 0x0c1113, hemi: 0.55, sky: 0x6a8090, ground: 0x1a1c16, moon: 1.25, moonColor: 0xa8bcd8, fill: 1.6,
     moonDir: [-0.35, 1, 0.5],
     sky_gradient: [[0, '#070a0c'], [0.5, '#16222a'], [1, '#33424c']],
-    grade: { exposure: 1.15, bloom: 0.6, desat: 0.35, lift: [0.02, 0.03, 0.035], tint: [0.94, 1.0, 1.04], vignette: 0.6, grain: 0.05, contrast: 1.08 },
+    grade: { exposure: 1.32, bloom: 0.6, desat: 0.35, lift: [0.02, 0.03, 0.035], tint: [0.94, 1.0, 1.04], vignette: 0.6, grain: 0.05, contrast: 1.08 },
     particles: [['rain', 500, { opacity: 0.35 }], ['dust', 120]],
-    fogLayers: [{ y: 1.2, z: -4, opacity: 0.28 }, { y: 2.5, z: -12, opacity: 0.4, w: 400 }],
+    fogLayers: [{ y: 3, z: -22, opacity: 0.16, h: 9, color: 0x3e4b55 }, { y: 8, z: -46, opacity: 0.24, h: 16, color: 0x4a5864 }],
     ambience: 'forest', space: 'forest', ambParams: { wind: 0.5, rain: 0.35 }, surface: 'dirt',
   },
   checkpoints: [{ x: 2, y: 0 }, { x: 57, y: -1.6 }, { x: 112, y: 1.7 }, { x: 149, y: 0 }, { x: 192, y: 0 }],
   build(w, cp, game) {
     const f = w.flags;
     w.killY = -9;
-    // ---------------- Zemin ----------------
-    w.ground(-14, 33, 0, { mat: 'dirt', color: GROUND });
+    // ---------------- Zemin (arazi: çarpışma kutuları görünmez, görsel bir yükseklik alanıdır) ----------------
+    const T = f.terrain = new Terrain(w, { seed: 21, x0: -22, x1: 224 });
+    T.ground(-14, 33, 0, { mat: 'dirt' });
     wall(w, -13.5);
-    w.block(14, 0, 1.8, 0.75, { mat: 'wood', tex: 'wood', color: '#3a2e24', depth: 1.2, front: 0.9 }); // devrik kütük
-    w.block(20, 0, 6, 1.6, { mat: 'dirt', color: '#3d3e35', depth: 4, front: 1.4 });                   // kaya basamağı
-    w.ground(26, 33, 1.6, { mat: 'dirt', color: GROUND, thick: 7.6 });
-    // iniş basamakları
-    w.block(33, 0, 1.5, 1.0, { mat: 'dirt', color: '#3d3e35', depth: 3, front: 1.2 });
-    w.ground(33, 54, 0, { mat: 'dirt', color: GROUND });
-    // avcı bölümü siperleri
-    w.block(38.2, 0, 1.2, 0.95, { mat: 'concrete', tex: 'concrete', color: '#55574f', depth: 1.0, front: 0.8 });
-    w.block(45.6, 0, 1.4, 0.95, { mat: 'concrete', tex: 'concrete', color: '#55574f', depth: 1.0, front: 0.8 });
-    w.prop('rock', 38.8, 0, 0.1, { height: 1.0, rotY: 0.4 });
-    w.prop('rock', 46.3, 0, 0.1, { height: 1.0, rotY: 2.2 });
+    w.block(14, 0, 1.8, 0.75, { mat: 'wood', visual: false });                 // devrik kütük
+    T.block(20, 0, 6, 1.6, { mat: 'dirt' });                                  // toprak/kaya basamağı
+    T.ground(26, 33, 1.6, { mat: 'dirt', thick: 7.6 });
+    T.block(33, 0, 1.5, 1.0, { mat: 'dirt' });                                // iniş basamağı
+    T.ground(33, 54, 0, { mat: 'dirt' });
+    // avcı bölümü siperleri: kaya
+    w.block(38.2, 0, 1.2, 0.95, { mat: 'concrete', visual: false });
+    w.block(45.6, 0, 1.4, 0.95, { mat: 'concrete', visual: false });
+    w.prop('rock', 38.8, -0.08, 0.05, { height: 1.08, rotY: 0.4 });
+    w.prop('rock', 38.5, -0.1, -0.9, { height: 0.8, rotY: 2.6 });
+    w.prop('rock', 46.3, -0.08, 0.05, { height: 1.08, rotY: 2.2 });
+    w.prop('rock', 46.9, -0.1, -1.0, { height: 0.7, rotY: 1.1 });
     // hendek
-    w.ground(54, 61, -1.6, { mat: 'dirt', color: '#3c3e35' });
-    w.block(60.4, -1.6, 0.6, 0.7, { mat: 'dirt', color: '#3c3e35', depth: 2 });
+    T.ground(54, 61, -1.6, { mat: 'dirt' });
+    T.block(60.4, -1.6, 0.6, 0.7, { mat: 'dirt' });
     // köpek çukuru + üstünde kalas
-    w.ground(61, 63, 0, { mat: 'dirt', color: GROUND });
-    w.ground(63, 69, -2.0, { mat: 'dirt', color: '#34362f', thick: 4 });
-    w.ground(69, 70, -1.1, { mat: 'dirt', color: '#34362f', thick: 4.9 });
-    w.block(62.7, -0.2, 6.6, 0.2, { mat: 'wood', tex: 'wood', color: '#4a3a2a', depth: 0.5, front: 0.45 });
-    w.ground(70, 96, 0, { mat: 'dirt', color: GROUND });
-    // köpek bölümü: kutu + yüksek duvar + üst raf
-    w.block(80, 0, 12, 2.3, { mat: 'dirt', color: '#393a32', depth: 5, front: 1.5 });
+    T.ground(61, 63, 0, { mat: 'dirt' });
+    T.ground(63, 69, -2.0, { mat: 'dirt', thick: 4 });
+    T.ground(69, 70, -1.1, { mat: 'dirt', thick: 4.9 });
+    w.block(62.7, -0.2, 6.6, 0.2, { mat: 'wood', tex: 'wood', color: '#5a4834', depth: 0.5, front: 0.45 });
+    for (const x of [62.9, 69.1]) w.deco(x, -0.9, 0, 0.12, 1.6, 0.12, { tex: 'wood', color: '#3a2e24' }); // kalas kazıkları
+    T.ground(70, 96, 0, { mat: 'dirt' });
+    // köpek bölümü: kutu + yüksek toprak set
+    T.block(80, 0, 12, 2.3, { mat: 'dirt' });
     // kovalamaca
-    w.block(103, 0, 1.6, 0.8, { mat: 'wood', tex: 'wood', color: '#3a2e24', depth: 1.4, front: 1 });
-    w.ground(96, 110, 0, { mat: 'dirt', color: GROUND });
-    w.block(110, 0, 15, 1.75, { mat: 'dirt', color: '#393a32', depth: 5, front: 1.4 });
+    w.block(103, 0, 1.6, 0.8, { mat: 'wood', visual: false });
+    T.ground(96, 110, 0, { mat: 'dirt' });
+    T.block(110, 0, 15, 1.75, { mat: 'dirt' });
     // nehir + menfez
-    w.ground(110, 126, 0, { mat: 'dirt', color: GROUND, thick: 6 });
-    w.ground(125, 147, -0.35, { mat: 'dirt', color: '#2f312b' });
-    w.water(125, 147, -0.12, { depth: 8 });
+    T.ground(110, 126, 0, { mat: 'dirt', thick: 6 });
+    T.ground(125, 147, -0.35, { mat: 'dirt' });
+    w.water(124.6, 147.4, -0.12, { depth: 95, front: 8 });
+    T.channel(125.3, 146.7, -0.38);
     w.block(134, 0.38, 7, 3.8, { mat: 'concrete', tex: 'concrete', color: '#4d4f4b', depth: 7, front: 1.6 }); // yol setti (menfez tavanı)
     w.block(126.5, 4.18, 20, 0.3, { visual: false, mat: 'concrete' });
-    w.ground(147, 216, 0, { mat: 'dirt', color: GROUND });
-    // tarla siperleri (saman/kaya)
+    // köprü tabliyesi: kamyonun yolu
+    w.deco(132, 4.0, -1.6, 44, 0.36, 3.4, { tex: 'concrete', color: '#45474a', rep: [16, 1] });
+    for (const x of [116, 124, 150]) w.deco(x, 1.6, -1.6, 0.6, 4.4, 0.6, { tex: 'concrete', color: '#3a3c3e' });
+    for (let x = 111; x < 154; x += 1.6) w.deco(x, 4.45, -0.05, 0.06, 0.55, 0.06, { tex: 'metal', color: '#2a2c2e' });
+    w.deco(132, 4.68, -0.05, 44, 0.05, 0.05, { tex: 'metal', color: '#2a2c2e', castShadow: false });
+    T.ground(147, 216, 0, { mat: 'dirt' });
+    // tarla siperleri: yuvarlak saman balyaları
     for (const [x, h, wd] of [[154.5, 1.2, 1.5], [160.5, 1.4, 1.2], [166.0, 1.1, 1.6], [171.0, 1.4, 1.3], [175.5, 1.4, 1.2]]) {
-      w.block(x, 0, wd, h, { mat: 'wood', tex: 'wood', color: '#6b5a3a', depth: 1.3, front: 0.7 });
+      w.block(x, 0, wd, h, { mat: 'wood', visual: false });
+      hayBale(w, x, -0.04, wd, h + 0.04);
     }
     wall(w, 215);
+    T.build({ zFront: 7, zBack: -85, color: '#6a6250' });
+    T.dressSteps({ skip: x => x > 124 && x < 148 });
+    const H = (x, z) => T.heightAt(x, z);
+    log(w, 14.9, 0, { r: 0.38, len: 3.4, z: -0.3, rotY: 0.1 });
+    log(w, 103.8, 0, { r: 0.41, len: 3.0, z: -0.2, rotY: -0.08, color: '#4e4234' });
+    const notStrip = (x, z) => (x > 62.6 && x < 69.4 && z > -1.6 && z < 1.6) || (x > 124 && x < 148);
+    grass(w, T, { x0: -16, x1: 218, count: 2600, z: [-6, 4.5], h: [0.16, 0.5], seed: 31, skip: notStrip, avoidStrip: 0.35 });
+    grass(w, T, { x0: -16, x1: 218, count: 900, z: [-22, -6], h: [0.4, 0.9], seed: 32, skip: notStrip });
+    grass(w, T, { x0: 148, x1: 200, count: 900, z: [-14, 4.5], h: [0.35, 0.75], seed: 33, avoidStrip: 0.5 }); // tarla: uzun ot
+    stones(w, T, { x0: -16, x1: 218, count: 520, z: [-7, 5], seed: 34 });
 
     // ---------------- Arka plan ----------------
-    const noTree = x => (x > 36 && x < 50) || (x > 150 && x < 182);
-    scatter(w, ['deadtree', 'deadtree2'], -14, 215, { step: 5.5, z: [-9, -4], h: [6, 9.5], seed: 11, dark: 0.5, skip: noTree });
-    scatter(w, ['deadtree', 'deadtree2'], -14, 215, { step: 4.5, z: [-22, -12], h: [8, 12], seed: 12, dark: 0.32 });
-    for (let x = -10; x < 215; x += 3.2 + Math.sin(x) * 1.3) trunk(w, x, -28 - (Math.abs(Math.sin(x * 7)) * 10), 14, 0.35, 0x101413);
-    // ön plan siluetleri
-    for (const x of [-3, 31, 88, 121, 189]) w.prop('deadtree2', x, -0.5, 3.2, { height: 6.5, dark: 0.06, castShadow: false, rotY: x });
-    w.silhouette([[-20, 2], [20, 6], [60, 4], [100, 9], [150, 6], [200, 10], [240, 7]], -55, 0x0c1215);
+    const river = x => x > 122.5 && x < 149.5;
+    const noTree = x => (x > 36 && x < 50) || (x > 150 && x < 182) || river(x);
+    scatter(w, ['deadtree', 'deadtree2'], -14, 215, { step: 5.5, z: [-9, -4], h: [6, 9.5], seed: 11, dark: 0.5, skip: noTree, ground: H });
+    scatter(w, ['deadtree', 'deadtree2'], -14, 215, { step: 4.5, z: [-22, -12], h: [8, 12], seed: 12, dark: 0.32, ground: H, skip: river });
+    scatter(w, ['deadtree', 'deadtree2'], -14, 215, { step: 6.5, z: [-40, -26], h: [10, 14], seed: 13, dark: 0.2, ground: H, skip: river });
+    scatter(w, ['stump', 'rock'], -14, 215, { step: 7, z: [-8, -2.5], h: [0.5, 0.9], seed: 14, dark: 0.7, ground: H, sink: 0.1, skip: river });
+    for (let x = -10; x < 215; x += 3.2 + Math.sin(x) * 1.3) { if (river(x)) continue; const zz = -44 - (Math.abs(Math.sin(x * 7)) * 16); trunk(w, x, zz, 16, 0.35, 0x101413, H(x, zz) - 0.5); }
+    // ön plan siluetleri (ön yamaçta, kökleri toprağa gömülü)
+    for (const x of [-3, 31, 88, 119, 189]) w.prop('deadtree2', x, H(x, 3.6) - 0.35, 3.6, { height: 6.5, dark: 0.06, castShadow: false, rotY: x });
+    w.silhouette([[-20, 6], [20, 10], [60, 8], [100, 13], [150, 10], [200, 14], [240, 11]], -95, 0x0c1215);
     factoryHorizon(w, 280, -110, { scale: 1.2, y: 10 });
     // tekerlek izleri
-    const trackM = new THREE.MeshBasicMaterial({ color: 0x1c1a16, transparent: true, opacity: 0.55 });
-    for (const zz of [0.55, 1.45]) for (const [a, b] of [[-14, 14], [33, 54], [61, 80]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a, 0.2), trackM); m.rotation.x = -Math.PI / 2; m.position.set((a + b) / 2, 0.012, zz); w.scene.add(m); }
+    const trackM = new THREE.MeshBasicMaterial({ color: 0x1c1a16, transparent: true, opacity: 0.55, depthWrite: false });
+    for (const zz of [0.55, 1.45]) for (const [a, b] of [[-14, 14], [33, 54], [61, 63], [70, 80]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a, 0.2), trackM); m.rotation.x = -Math.PI / 2; m.position.set((a + b) / 2, H((a + b) / 2, zz) + 0.012, zz); w.scene.add(m); }
     // ağaçlardan sarkan çocuk ayakkabıları
-    w.prop('deadtree2', 9, 0, -1.6, { height: 7, dark: 0.45 });
+    w.prop('deadtree2', 9, H(9, -1.6) - 0.2, -1.6, { height: 7, dark: 0.45 });
     hangingShoe(w, 8.4, 3.6, -1.3, 0x6a3a22); hangingShoe(w, 9.3, 3.9, -1.4, 0x2a3a6a); hangingShoe(w, 9.9, 3.3, -1.2, 0x7a2a2a);
-    w.prop('deadtree', 72, 0, -2.0, { height: 7.5, dark: 0.45 });
+    w.prop('deadtree', 72, H(72, -2) - 0.2, -2.0, { height: 7.5, dark: 0.45 });
     hangingShoe(w, 71.2, 4.1, -1.6, 0x4a4a3a); hangingShoe(w, 72.4, 3.8, -1.7, 0x6a3a22);
-    w.prop('stump', 26.8, 1.6, -0.6, { height: 0.6 });
-    w.prop('fence', 2, 0, -2.2, { height: 1.0 });
-    w.prop('fence', -4, 0, -2.4, { height: 1.0, rotY: 0.15 });
+    w.prop('stump', 26.8, 1.55, -0.7, { height: 0.6 });
+    w.prop('fence', 2, H(2, -2.2) - 0.05, -2.2, { height: 1.0 });
+    w.prop('fence', -4, H(-4, -2.4) - 0.05, -2.4, { height: 1.0, rotY: 0.15 });
     // gizli parça: başlangıcın gerisinde, kütüğün dibinde
-    w.prop('stump', -9, 0, -0.4, { height: 0.7 });
+    w.prop('stump', -9, -0.05, -0.4, { height: 0.7 });
     photo(w, -9.6, 0, 1);
 
     // ---------------- Avcılar ----------------

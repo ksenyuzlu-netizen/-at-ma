@@ -91,7 +91,10 @@ export class World {
   }
 
   fogLayer(o) {
-    const m = makeFogLayer(o); m.position.set(o.x ?? 0, o.y ?? 2, o.z ?? -6); this.scene.add(m); return m;
+    // kamerayı izler (gürültü dünya koordinatında olduğu için sis kaymaz); kenarları yumuşak
+    const m = makeFogLayer({ ...o, w: Math.max(o.w ?? 0, 120 + Math.abs(o.z ?? -6) * 3) }); m.position.set(o.x ?? 0, o.y ?? 2, o.z ?? -6); this.scene.add(m);
+    if (o.follow !== false) (this._fogFollow ||= []).push(m);
+    return m;
   }
 
   // ---------------- Yapı yardımcıları ----------------
@@ -174,8 +177,21 @@ export class World {
   water(x0, x1, y, o = {}) {
     const w = { x0, x1, y, deep: o.deep || 0 };
     this.waters.push(w);
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, o.depth ?? 10), new THREE.MeshStandardMaterial({ color: 0x0b1218, roughness: 0.08, metalness: 0.6, transparent: true, opacity: 0.85 }));
-    m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y, -(o.depth ?? 10) / 2 + 2); m.receiveShadow = true;
+    // su: hafif şeffaf, ay ışığında parlayan, yağmur halkalarıyla kıpırdayan yüzey
+    const front = o.front ?? 2, depth = o.depth ?? 10;
+    const mat = new THREE.MeshStandardMaterial({ color: 0x0f181e, roughness: 0.3, metalness: 0.1, transparent: true, opacity: 0.86 });
+    mat.onBeforeCompile = sh => {
+      sh.uniforms.time = shared.time;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed,1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float time; varying vec3 vWp;')
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          { vec2 p = vWp.xz; float w = sin(p.x * 3.1 + time * 1.3) * 0.5 + sin(p.y * 2.3 - time * 0.9 + p.x) * 0.5 + sin((p.x + p.y) * 7.0 + time * 2.7) * 0.25;
+            float wz = cos(p.y * 3.4 + time * 1.1) * 0.5 + cos(p.x * 2.6 + time * 0.7 - p.y) * 0.5;
+            normal = normalize(normal + vec3(w, 0.0, wz) * 0.06); }`)
+        ;
+    };
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, depth + front, 1, 1), mat);
+    m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y, (front - depth) / 2); m.receiveShadow = true; m.renderOrder = 4;
     this.scene.add(m); w.mesh = m;
     return w;
   }
@@ -300,6 +316,7 @@ export class World {
     this.moon.position.copy(this.moon.target.position).addScaledVector(this.moonDir, 30);
     this.fill.position.set(f.x, f.y + 1.2, 3.2);
     if (this.sky) this.sky.position.x = f.x * 0.9;
+    for (const m of this._fogFollow || []) m.position.x = f.x;
     for (const bg of this._parallax || []) bg.m.position.x = bg.x0 + f.x * bg.k;
     this.audio.setListener(f.x, f.y);
   }

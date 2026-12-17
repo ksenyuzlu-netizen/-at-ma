@@ -426,8 +426,8 @@ export const SFX = {
 
   cloth: ['foley', (v) => {
     const t = v.t;
-    const s = smpOr(v, ['cloth_a', 'cloth_b'], { t, g: 0.55, rate: rnd(0.85, 1.15) }, () => {});
-    const h = v.hit({ t, a: 0.03, d: 0.2, type: 'highpass', f: 1500, f2: 3000, g: s ? 0.12 : 0.35 });
+    const s = smpOr(v, ['kcloth0', 'kcloth1', 'kcloth2', 'kcloth3', 'cloth_a'], { t, g: 0.5, rate: rnd(0.9, 1.1) }, () => {});
+    const h = v.hit({ t, a: 0.03, d: 0.2, type: 'highpass', f: 1500, f2: 3000, g: s ? 0.05 : 0.35 });
     v.mod(h.gain, 0.06, 6, t, t + 0.4);
   }],
 

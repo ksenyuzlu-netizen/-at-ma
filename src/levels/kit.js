@@ -12,14 +12,16 @@ export function rng(seed = 1) {
 }
 
 // Arka/ön planda prop serpiştir (çarpışmasız)
-export function scatter(w, names, x0, x1, { step = 4, jitter = 0.6, z = [-8, -3], h = [3, 6], seed = 7, rot = true, dark, tint, skip } = {}) {
+export function scatter(w, names, x0, x1, { step = 4, jitter = 0.6, z = [-8, -3], h = [3, 6], seed = 7, rot = true, dark, tint, skip, ground, sink = 0.25 } = {}) {
   const r = rng(seed); const out = [];
   for (let x = x0; x < x1; x += step * (0.6 + r() * jitter * 1.4)) {
     if (skip && skip(x)) continue;
     const n = names[Math.floor(r() * names.length)];
     const zz = z[0] + r() * (z[1] - z[0]);
-    const p = w.prop(n, x, 0, zz, { height: h[0] + r() * (h[1] - h[0]), rotY: rot ? r() * Math.PI * 2 : 0, dark, tint });
-    p.userData.baseY = 0; out.push(p);
+    // ground(x,z) verilirse ağaç araziye oturur (kökler havada kalmaz), biraz gömülür
+    const gy = ground ? Math.min(ground(x - 0.6, zz), ground(x + 0.6, zz), ground(x, zz - 0.6), ground(x, zz + 0.6)) - sink : 0;
+    const p = w.prop(n, x, gy, zz, { height: h[0] + r() * (h[1] - h[0]), rotY: rot ? r() * Math.PI * 2 : 0, dark, tint });
+    p.userData.baseY = gy; out.push(p);
   }
   return out;
 }
@@ -240,9 +242,9 @@ export function room(w, x0, x1, { y = 0, h = 3.2, wall = 'wallpaper', wallColor 
 export function wall(w, x, y0 = -5, h = 40) { return w.block(x - 0.25, y0, 0.5, h, { visual: false, mat: 'concrete' }); }
 
 // Basit ağaç gövdesi (prop yoksa / ek çeşit için)
-export function trunk(w, x, z, h = 8, r = 0.25, color = 0x15130f) {
+export function trunk(w, x, z, h = 8, r = 0.25, color = 0x15130f, y = 0) {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.7, r, h, 7), new THREE.MeshStandardMaterial({ color, roughness: 1 }));
-  m.position.set(x, h / 2 - 0.2, z); m.castShadow = true; w.scene.add(m); return m;
+  m.position.set(x, y + h / 2 - 0.2, z); m.castShadow = true; w.scene.add(m); return m;
 }
 
 // Ağaçtan sarkan çocuk ayakkabısı

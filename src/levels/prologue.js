@@ -5,6 +5,7 @@ import { Hunter } from '../entities/creatures.js';
 import { Jar } from '../entities/objects.js';
 import { makeShaft } from '../engine/fx.js';
 import { Sister, WallShadow, makePuppet, Truck, factoryHorizon, room, wall, photo, scatter, trunk, cpTrigger, after, when } from './kit.js';
+import { Terrain, grass, stones } from './nature.js';
 
 const CANDLE = { x: 1.25, y: 1.0, z: -0.75 };
 const WALLZ = -2.08;
@@ -71,22 +72,36 @@ export const PROLOGUE = {
     f.head = head;
 
     // ---------------- Dış ----------------
-    w.ground(9, 70, 0, { mat: 'dirt', color: '#6a6457' });
+    // zemin: görünmez çarpışma + ormandaki gibi gerçek arazi (toprak, ot, taş; ağaçlar toprağa oturur)
+    const T = f.terrain = new Terrain(w, { seed: 9, x0: 8.9, x1: 100 });
+    T.ground(9, 98, 0, { mat: 'dirt' });
     wall(w, 66);
+    T.build({ zFront: 7, zBack: -70, color: '#5e584a', grassTint: '#c8d6a0' });
+    const H = (x, z) => T.heightAt(x, z);
+    // dışarı çıkınca mum sıcaklığı söner, ay ışığı toprağı okunur kılar (içerideki ayar korunur)
+    { const P = w.post, e0 = P.exposure, w0 = P.warmth, h0 = w.hemi.intensity, m0 = w.moon.intensity; let k = 0;
+      w.updaters.push((dt, ww) => {
+        const out = (ww.boy?.x ?? 0) > 9.6 ? 1 : 0; k += (out - k) * Math.min(1, dt * 1.5);
+        P.exposure = e0 + k * 0.3; P.warmth = w0 * (1 - k); ww.hemi.intensity = h0 + k * 0.28; ww.moon.intensity = m0 + k * 0.6;
+        ww.hemi.groundColor.setHex(k > 0.5 ? 0x14161a : 0x1a120c);
+      }); }
+    grass(w, T, { x0: 10, x1: 96, count: 1150, z: [-6, 4.5], h: [0.14, 0.42], seed: 41, avoidStrip: 0.45 });
+    grass(w, T, { x0: 10, x1: 96, count: 520, z: [-20, -6], h: [0.35, 0.8], seed: 42 });
+    stones(w, T, { x0: 10, x1: 72, count: 180, z: [-7, 5], seed: 43 });
     // ev dış cephesi (kapının sağı görünmez; arkada çit, ağaçlar)
-    w.prop('fence', 16, 0, -2.5, { height: 1.1, rotY: 0 });
-    w.prop('fence', 19.5, 0, -2.6, { height: 1.0, rotY: 0.1 });
-    w.prop('deadtree', 24, 0, -4, { height: 7, dark: 0.45 });
-    w.prop('deadtree2', 33, 0, -6, { height: 8, dark: 0.45 });
-    w.prop('stump', 28, 0, -1.6, { height: 0.5 });
-    w.prop('rock', 37, 0, -1.4, { height: 0.6 });
-    scatter(w, ['deadtree', 'deadtree2'], 12, 70, { step: 6, z: [-16, -9], h: [6, 10], seed: 3, dark: 0.35 });
-    for (let i = 0; i < 12; i++) trunk(w, 14 + i * 4.7, -20 - (i % 3) * 4, 10, 0.3);
+    w.prop('fence', 16, H(16, -2.5) - 0.05, -2.5, { height: 1.1, rotY: 0 });
+    w.prop('fence', 19.5, H(19.5, -2.6) - 0.05, -2.6, { height: 1.0, rotY: 0.1 });
+    w.prop('deadtree', 24, H(24, -4) - 0.25, -4, { height: 7, dark: 0.45 });
+    w.prop('deadtree2', 33, H(33, -6) - 0.25, -6, { height: 8, dark: 0.45 });
+    w.prop('stump', 28, H(28, -1.6) - 0.1, -1.6, { height: 0.5 });
+    w.prop('rock', 37, H(37, -1.4) - 0.1, -1.4, { height: 0.6 });
+    scatter(w, ['deadtree', 'deadtree2'], 12, 70, { step: 6, z: [-16, -9], h: [6, 10], seed: 3, dark: 0.35, ground: H });
+    for (let i = 0; i < 12; i++) { const x = 14 + i * 4.7, z = -20 - (i % 3) * 4; trunk(w, x, z, 10, 0.3, 0x15130f, H(x, z) - 0.4); }
     w.silhouette([[0, -2], [20, 4], [40, 7], [70, 12], [100, 9], [130, 4]], -60, 0x0b0f15);
     factoryHorizon(w, 92, -95, { scale: 1.1, y: 8 });
     // yol tekerlek izleri
-    const trackM = new THREE.MeshBasicMaterial({ color: 0x14120f, transparent: true, opacity: 0.6 });
-    for (const zz of [0.6, 1.5]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(56, 0.22), trackM); m.rotation.x = -Math.PI / 2; m.position.set(38, 0.01, zz); w.scene.add(m); }
+    const trackM = new THREE.MeshBasicMaterial({ color: 0x14120f, transparent: true, opacity: 0.6, depthWrite: false });
+    for (const zz of [0.6, 1.5]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(56, 0.22), trackM); m.rotation.x = -Math.PI / 2; m.position.set(38, H(38, zz) + 0.012, zz); w.scene.add(m); }
 
     // ---------------- Karakterler ----------------
     const sister = f.sister = w.add(new Sister(cp === 0 ? 0.35 : 2.2, 0, { facing: cp === 0 ? -1 : 1, anim: cp === 0 ? 'sit' : 'collapse', scarf: false }));

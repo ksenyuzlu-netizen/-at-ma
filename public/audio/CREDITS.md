@@ -39,3 +39,20 @@ Motor her örneği prosedürel katmanlarla birlikte kullanır ve örnek yüklene
 | ratchet.mp3 | mechanical/mechanical-ratchet-heavy.flac | lever |
 | lock.mp3 | mechanical/mechanical-lock-heavy.flac | truck_door |
 | shimmer.mp3 | shimmers/shimmer-short-soft.flac | photo_piece, shadow_return, light_burst, stinger release |
+
+## Kenney — Impact Sounds & RPG Audio (CC0 1.0, kenney.nl)
+
+Kaynak: https://kenney.nl/assets/impact-sounds ve https://kenney.nl/assets/rpg-audio — lisans: Creative Commons Zero (CC0).
+Kırpıldı, mono 44.1 kHz, −1 dBFS'e normalize edildi, 80 kbps mp3.
+
+| dosyalar | kaynak grup | kullanım |
+|---|---|---|
+| st_dirt0–9.mp3 | RPG Audio footstep (dirt/gravel) | toprak ayak sesi, iniş |
+| st_grass0–4.mp3 | Impact Sounds footstep_grass | ot ayak sesi |
+| st_wood0–4.mp3 | Impact Sounds footstep_wood | ahşap ayak sesi |
+| st_conc0–4.mp3 | Impact Sounds footstep_concrete | beton/metal ayak sesi |
+| st_carpet0–4.mp3 | Impact Sounds footstep_carpet | halı ayak sesi (ev) |
+| kcloth0–3.mp3 | RPG Audio cloth | cloth (tırmanma, tutunma) |
+| kcreak0–2.mp3 | RPG Audio creak | ahşap gıcırtı |
+| plank0–4.mp3 | Impact Sounds impactPlank | ahşap darbe |
+| soft0–4.mp3 | Impact Sounds impactSoft | iniş gövde darbesi |

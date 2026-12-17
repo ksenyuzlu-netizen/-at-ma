@@ -7,6 +7,7 @@ import { moveBody, boxFree, bodyBox, overlap } from '../engine/physics.js';
 const WALK = 1.7, RUN = 3.7, CROUCH = 1.1, CRAWL = 0.9, PUSH = 1.25;
 const GRAV = 19, JUMP_V = 6.1, MAX_FALL = 16;
 const H_STAND = 1.22, H_CROUCH = 0.88, H_CRAWL = 0.55;
+const HANG_DX = 0.19, HANG_DY = 1.36, CLIMB_T = 0.85, PUSH_GAP = 0.03;
 
 export class Boy extends Actor {
   constructor(x, y, facing = 1) {
@@ -136,6 +137,13 @@ export class Boy extends Actor {
       dx = moved;
     }
     const rx = moveBody(this, dx, 0, this.solids, s => s !== this.pushing?.solid);
+    if (this.pushing) {
+      // kutuya yapış: eller yüzeyde, arada boşluk kalmasın
+      const c = this.pushing, side = c.x > this.x ? 1 : -1;
+      const want = side > 0 ? c.solid.x - this.w / 2 - PUSH_GAP : c.solid.right + this.w / 2 + PUSH_GAP;
+      const d = want - this.x;
+      if (Math.abs(d) > 0.002) moveBody(this, Math.sign(d) * Math.min(Math.abs(d), Math.max(0.04, Math.abs(d) * Math.min(1, dt * 14))), 0, this.solids, s => s !== c.solid);
+    }
     // basamak çıkma
     if (rx.hitX && (this.onGround || this.vy < 1.5) && !this.pushing && rx.hitX.top - this.y < 0.36 && rx.hitX.top - this.y > 0) {
       const box = bodyBox(this); box.y = rx.hitX.top + 0.01; box.x += Math.sign(dx) * 0.05;
@@ -184,6 +192,13 @@ export class Boy extends Actor {
     this._breath(dt);
     this.anim.update(dt);
     this._sync(dt);
+    if (this.pushing) {
+      const c = this.pushing, side = c.x > this.x ? 1 : -1;
+      const fx = (side > 0 ? c.solid.x : c.solid.right) - side * 0.015;
+      const hy = Math.min(this.y + 0.74, c.solid.top - 0.1);
+      this._pushW = Math.min(1, (this._pushW || 0) + dt * 6);
+      this.reachHand('Left', fx, hy, null, this._pushW); this.reachHand('Right', fx, hy - 0.04, null, this._pushW);
+    } else this._pushW = 0;
     if (this.scarf) { const t = w.time; for (const [i, tl] of this.scarf.userData.tails.entries()) tl.rotation.x = 0.4 + Math.sin(t * 3 + i) * 0.1 + Math.min(0.9, Math.abs(this.vx) * 0.25); }
   }
 
@@ -202,12 +217,11 @@ export class Boy extends Actor {
     // üstünde yer var mı
     const room = { x: side > 0 ? s.x + 0.02 : s.right - this.w - 0.02, y: top + 0.02, w: this.w, h: H_CROUCH };
     if (!boxFree(room, this.solids)) return false;
-    this.hang = { s, side, top, edgeX, t: 0 };
-    this.face(side);
-    this.x = edgeX - side * (this.w / 2 + 0.01);
-    this.y = top - 1.2;
+    // Asılı duruş: gövde duvardan bir göğüs kalınlığı uzakta, eller kenarın üstünde (IK ile oturur)
+    this.hang = { s, side, top, edgeX, t: 0, sx: this.x, sy: this.y, hx: edgeX - side * HANG_DX, hy: top - HANG_DY };
+    this.face(side); this.yaw = side * Math.PI / 2;
     this.vx = this.vy = 0;
-    this.play('hang', { fade: 0.08 });
+    this.play('hang', { fade: 0.08, loop: false, clamp: true, startAt: 0.8, timeScale: 0 });
     this.world.audio.sfx('cloth', { x: this.x, y: this.y, gain: 0.6 });
     this.world.audio.footstep(s.mat, this.x, this.y + 1, 0.4);
     return true;
@@ -216,22 +230,46 @@ export class Boy extends Actor {
   _hang(dt, ax, ay, inp) {
     const h = this.hang;
     h.t += dt;
+    let grip = 1; // ellerin kenara kilitlenme ağırlığı
+    const ss = k => k * k * (3 - 2 * k);
     if (h.climbing) {
+      // 1) eller kenarda, gövde kendini yukarı çeker  2) çömelerek kenarın üstüne geçer  3) doğrulur
       h.ct += dt;
-      const k = Math.min(1, h.ct / 0.75);
-      const e = k * k * (3 - 2 * k);
-      this.y = h.y0 + (h.top - h.y0) * Math.min(1, e * 1.4);
-      this.x = h.x0 + (h.edgeX + h.side * 0.35 - h.x0) * Math.max(0, (e - 0.45) / 0.55);
-      if (k >= 1) { this.hang = null; this.onGround = true; this.vy = 0; this.play('idle', { fade: 0.15 }); this.ground = h.s; }
-    } else if (h.t > 0.15 && (inp.jumpPressed || ay > 0.5 || ax * h.side > 0.5)) {
-      h.climbing = true; h.ct = 0; h.y0 = this.y; h.x0 = this.x;
-      this.play('climb', { loop: false, fade: 0.1, timeScale: 2.4, startAt: 0.15 });
-      this.world.audio.sfx('cloth', { x: this.x, y: this.y, gain: 0.7 });
-      this.exert = Math.min(1, this.exert + 0.25);
-    } else if (h.t > 0.15 && (ay < -0.5 || ax * h.side < -0.5)) {
-      this.hang = null; this.vy = 0; this.x -= h.side * 0.08; this.play('fall');
+      const k = Math.min(1, h.ct / CLIMB_T);
+      if (k < 0.45) {
+        const e = ss(k / 0.45);
+        this.y = h.y0 + (h.top - 0.72 - h.y0) * e;
+        this.x = h.x0 + (h.edgeX - h.side * 0.12 - h.x0) * e;
+      } else {
+        if (!h.phase2) { h.phase2 = true; this.play('crouch', { fade: 0.14, timeScale: 0.0001 }); h.y1 = this.y; h.x1 = this.x; this.world.audio.footstep(h.s.mat, this.x, h.top, 0.5); }
+        const e = ss((k - 0.45) / 0.55);
+        this.y = h.y1 + (h.top - h.y1) * Math.min(1, e * 1.25);
+        this.x = h.x1 + (h.edgeX + h.side * 0.34 - h.x1) * e;
+        grip = 1 - Math.min(1, (k - 0.45) / 0.3);
+      }
+      if (k >= 1) {
+        this.hang = null; this.onGround = true; this.vy = 0; this.y = h.top; this.ground = h.s;
+        this.play('idle', { fade: 0.3 }); this.anim.update(dt); this._sync(dt); return;
+      }
+    } else {
+      // kenara yumuşakça otur
+      const k = ss(Math.min(1, h.t / 0.12));
+      this.x = h.sx + (h.hx - h.sx) * k; this.y = h.sy + (h.hy - h.sy) * k;
+      if (h.t > 0.15 && (inp.jumpPressed || ay > 0.5 || ax * h.side > 0.5)) {
+        h.climbing = true; h.ct = 0; h.y0 = this.y; h.x0 = this.x;
+        this.world.audio.sfx('cloth', { x: this.x, y: this.y, gain: 0.7 });
+        this.world.audio.sfx('gasp', { x: this.x, y: this.y, gain: 0.25 });
+        this.exert = Math.min(1, this.exert + 0.25);
+      } else if (h.t > 0.15 && (ay < -0.5 || ax * h.side < -0.5)) {
+        this.hang = null; this.vy = 0; this.x -= h.side * 0.08; this.play('fall');
+        this.anim.update(dt); this._sync(dt); return;
+      }
     }
     this.anim.update(dt); this._sync(dt);
+    // eller kenarın üst köşesinde
+    const ex = h.edgeX + h.side * 0.06;
+    this.reachHand('Left', ex, h.top + 0.03, null, grip);
+    this.reachHand('Right', ex, h.top + 0.03, null, grip);
   }
 
   _ladder(dt, ax, ay, inp) {

@@ -505,6 +505,10 @@ export class AudioEngine {
     if (!this.ctx) return;
     const fn = STINGERS[kind];
     if (!fn) return;
+    // aynı stinger kısa aralıkla tekrar çalınca kulak yorulur: ≥8 sn (şok), ≥5 sn (diğerleri)
+    const now = this.ctx.currentTime, last = (this._stLast ||= {})[kind] ?? -99;
+    if (now - last < (kind === 'shock' ? 8 : 5)) return;
+    this._stLast[kind] = now;
     try {
       const v = this._voice('stinger', {});
       const info = fn(v, this) || { len: 3, duck: 0.5 };

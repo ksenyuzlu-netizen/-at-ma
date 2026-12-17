@@ -6,6 +6,28 @@ import { makeInkMaterial, applyMaterial } from '../engine/fx.js';
 import { instance } from '../engine/assets.js';
 
 const GRAV = 19;
+const _hp = new THREE.Vector3();
+
+// El feneri: gövde + kafa + parlayan cam (yerel +x yönüne bakar; tutma noktası orijin)
+let _torchMats = null;
+function makeFlashlight() {
+  _torchMats ||= {
+    body: new THREE.MeshStandardMaterial({ color: 0x23262a, roughness: 0.45, metalness: 0.7 }),
+    ring: new THREE.MeshStandardMaterial({ color: 0x6b6e70, roughness: 0.3, metalness: 0.9 }),
+  };
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.2, 10), _torchMats.body);
+  body.rotation.z = -Math.PI / 2; body.position.x = 0.04; g.add(body);
+  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.026, 0.07, 12), _torchMats.body);
+  head.rotation.z = -Math.PI / 2; head.position.x = 0.165; g.add(head);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.041, 0.006, 6, 14), _torchMats.ring);
+  ring.rotation.y = Math.PI / 2; ring.position.x = 0.2; g.add(ring);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.037, 14), new THREE.MeshBasicMaterial({ color: 0xfff4dc, toneMapped: false }));
+  lens.rotation.y = Math.PI / 2; lens.position.x = 0.201; g.add(lens);
+  g.userData.lens = lens;
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}
 
 // =============== GÖLGE ===============
 export class ShadowSelf extends Actor {
@@ -140,11 +162,12 @@ export class Hunter extends Actor {
       this.lamp = w.light({ x: this.x, y: this.y + 1.35, kind: 'hunter', range: this.range, angle: this.angle, color: 0xfff1d6, intensity: 40, volume: 0.2, glowSize: 0.32 });
       this.lamp.owner = this;
       this.lamp.coneIntensity = 0.2;
+      this.torch = makeFlashlight(); w.scene.add(this.torch);
     }
     this.play(this.path ? 'walk' : 'idle');
   }
   setLamp(on) { if (this.lamp) { this.lamp.on = on; this.world.audio.sfx('flashlight_click', { x: this.x, y: this.y }); } }
-  dispose() { super.dispose(); if (this.lamp) this.lamp.on = false; }
+  dispose() { super.dispose(); if (this.lamp) this.lamp.on = false; this.torch?.parent?.remove(this.torch); }
 
   update(dt, w) {
     const boy = w.boy;
@@ -155,8 +178,20 @@ export class Hunter extends Actor {
       const sw = Math.sin(this.sway * 0.9) * 0.08 + Math.sin(this.sway * 2.3) * 0.03;
       const base = this.facing > 0 ? 0 : Math.PI;
       const tilt = this.lampTilt ?? this.tilt;
-      this.lamp.dir = base + (this.facing > 0 ? tilt + sw : -(tilt + sw));
-      this.lamp.x = this.x + this.facing * 0.18; this.lamp.y = this.y + 1.35; this.lamp.z = this.z + 0.28;
+      const dir = this.lamp.dir = base + (this.facing > 0 ? tilt + sw : -(tilt + sw));
+      // fener sağ elde: kol öne uzanır, el göğüs hizasında; ışık fenerin ağzından çıkar
+      const run = this.mode === 'chase' || this.anim.currentName === 'run';
+      const bob = run ? Math.sin(w.time * 11) * 0.05 : Math.sin(w.time * 3.2) * 0.012;
+      // kameraya bakan el tutar (sağa giderken sağ el, sola giderken sol el)
+      const hand = this.facing > 0 ? 'Right' : 'Left';
+      const hx = this.x + Math.sin(this.yaw) * 0.4, hy = this.y + 1.16 + Math.max(-0.12, Math.min(0.12, Math.sin(tilt) * 0.2)) + bob;
+      this.reachHand(hand, hx, hy, null, 1);
+      const hp = this.handPos(hand, _hp);
+      const t = this.torch;
+      t.position.copy(hp); t.rotation.set(0, 0, dir);
+      const L = 0.2;
+      this.lamp.x = hp.x + Math.cos(dir) * L; this.lamp.y = hp.y + Math.sin(dir) * L; this.lamp.z = hp.z;
+      t.userData.lens.material.color.setScalar(this.lamp.on ? 1 : 0.15);
     }
     if (Math.abs(this.vx) > 0.1) {
       this.stepD += Math.abs(this.vx) * dt;

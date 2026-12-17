@@ -168,7 +168,7 @@ export const SFX = {
     v.tone({ t: land, f: 70, f2: 48, fd: 0.2, d: 0.32, g: 0.26, sat: 'warm', satGain: 2 });
     v.hit({ t: land, kind: 'pink', type: 'lowpass', f: 420, d: 0.2, g: 0.3 });
     v.smp('paper_b', { t: land, g: 0.25, rate: rnd(0.8, 0.95) });
-    if (!v.smp('shimmer', { t: land, g: 0.1, rate: rnd(0.65, 0.75) })) {
+    if (!v.smp('shimmer', { t: land, g: 0.1, rate: 0.6674 })) {
       v.modes({ t: land, f: rnd(1800, 2200), ratios: [1, 1.5, 2.25], decays: [0.8, 0.6, 0.4], gains: [1, 0.6, 0.3], g: 0.02, a: 0.03 });
     }
   }],
@@ -442,7 +442,7 @@ export const SFX = {
 
   photo_piece: ['sfx', (v) => {
     const t = v.t;
-    if (!v.smp('shimmer', { t, g: 0.3, rate: rnd(0.8, 0.95) })) {
+    if (!v.smp('shimmer', { t, g: 0.3, rate: 0.6674 })) {
       for (let i = 0; i < 6; i++) v.modes({ t: t + rnd(0, 0.25), f: rnd(2200, 5200), ratios: [1, 2.01], decays: [rnd(0.6, 1.2), 0.4], gains: [1, 0.2], g: 0.06, a: 0.02 });
     }
     smpOr(v, 'paper_a', { t: t + 0.02, g: 0.4, rate: rnd(0.9, 1.1) }, () => v.tex('crackle', { t, a: 0.02, d: 0.2, type: 'bandpass', f: 2500, g: 0.2 }));
@@ -542,7 +542,7 @@ export const SFX = {
     v.tone({ t, f: 420, f2: 2400, fd: 0.3, a: 0.005, d: 0.35, g: 0.05 });
     v.tone({ t, f: 60, f2: 40, fd: 0.2, d: 0.3, g: 0.35, sat: 'warm', satGain: 2 });
     v.tex('crackle', { t, a: 0.01, d: 0.5, type: 'highpass', f: 3000, g: 0.22 });
-    v.smp('shimmer', { t: t + 0.02, g: 0.25, rate: 1.1 });
+    v.smp('shimmer', { t: t + 0.02, g: 0.25, rate: 1 });
     v.hit({ t, a: 0.05, d: 1.2, type: 'highpass', f: 4200, g: 0.08 });
   }],
 
@@ -607,7 +607,24 @@ export const SFX = {
     v.hit({ t, a: 0.3, h: 3, d: 0.8, type: 'bandpass', f: 3000, q: 0.5, g: 0.025 });
   }],
 
-  heartbeat_single: ['foley', (v) => heartbeatSound(v, v.t, 70, 1)],
+  /** kamyon havalı freni: kısa hava fısıltısı + alçak gövde sarsıntısı (motor marşı değil) */
+  brake: ['sfx', (v) => {
+    const t = v.t;
+    v.hit({ t, kind: 'pink', type: 'bandpass', f: 2400, f2: 1100, q: 0.9, a: 0.015, d: 0.75, g: 0.1 });
+    v.hit({ t: t + 0.02, kind: 'brown', type: 'lowpass', f: 220, a: 0.01, d: 0.3, g: 0.3 });
+    v.smp('latch', { t: t + 0.01, g: 0.18, rate: 0.62 });
+  }],
+  /** kâğıt (fotoğraf yakın çekimi): ödül çanı değil, kâğıt hışırtısı */
+  paper: ['foley', (v) => {
+    const t = v.t;
+    smpOr(v, ['paper_a', 'paper_b'], { t, g: 0.55, rate: rnd(0.9, 1.05) }, () => v.hit({ t, a: 0.02, d: 0.25, type: 'bandpass', f: 3000, q: 0.8, g: 0.12 }));
+  }],
+  // tek kalp atışı: finalde çekilme UYARISI — telefon hoparlöründe de seçilsin diye orta frekans "tok" katmanı
+  heartbeat_single: ['foley', (v) => {
+    const t = v.t; heartbeatSound(v, t, 70, 1.3);
+    v.hit({ t, kind: 'pink', type: 'bandpass', f: 520, q: 1.6, a: 0.002, d: 0.06, g: 0.32 });
+    v.hit({ t: t + 0.3, kind: 'pink', type: 'bandpass', f: 600, q: 1.6, a: 0.002, d: 0.05, g: 0.22 });
+  }],
 };
 
 export const SFX_NAMES = Object.keys(SFX);

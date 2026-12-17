@@ -50,6 +50,7 @@ export class Game {
   async loadScene(L, cp = 0, { fadeIn = 1.2 } = {}) {
     this.transitioning = true;
     if (this.world) { this.world.dispose(); }
+    this.audio.resetScene?.();
     this.level = L;
     this._dying = false;
     const w = this.world = new World(this);
@@ -103,7 +104,7 @@ export class Game {
     this._dying = true;
     if (w.shadow) { w.remove(w.shadow); w.shadow = null; }
     w.controlled = w.boy;
-    this.audio.stinger(kind === 'fall' ? 'dread' : 'shock');
+    this.audio.stinger(kind === 'fall' ? 'dread' : 'death'); // şok yalnızca senaryo anları için; ölüm için daha kısık, ayrı bir vuruş
     this.audio.setHeartbeat(0, 0);
     w.timeScale = 0.35;
     this.cam.shake(0.35, 0.5);

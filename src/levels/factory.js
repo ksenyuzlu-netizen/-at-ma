@@ -83,7 +83,7 @@ export const FACTORY = {
 
     // ---------------- C: önden açılan kapılar, izleyen kameralar ----------------
     for (const [i, x] of [60, 68, 76].entries()) {
-      const d = w.add(new Door(x, 0, { w: 0.45, h: 3.4, open: cp >= 3 }));
+      const d = w.add(new Door(x, 0, { w: 0.45, h: 3.4, open: cp >= 3, sound: 'gate_heavy' }));
       w.block(x - 0.5, 3.4, 1.0, 9, { mat: 'metal', tex: 'metal', color: '#3a3b3e', depth: 3, front: 0.8 });
       w.trigger(x - 3.0, -1, 0.4, 6, () => d.open(w));
       watcherCam(w, x + 1.6, 4.6 + (i % 2) * 0.4);

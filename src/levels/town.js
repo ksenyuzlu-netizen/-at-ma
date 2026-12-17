@@ -153,7 +153,7 @@ export const TOWN = {
       if (f.qT > 5) {
         f.qT = 0;
         for (const q of queue) if (!q.script && !q.removed) q.walkTo(q.x + 1.25, { speed: 0.8, anim: q.anim.has('shuffle') ? 'shuffle' : 'walk' });
-        ww.audio.sfx('stomp', { x: ww.boy.x, y: 0, gain: 0.35 });
+        { let k = 0; for (const q of queue) if (!q.script && !q.removed && k++ < 3) ww.audio.footstep('concrete', q.x, 0, 0.55); }
       }
       // kapıya ulaşan girer
       for (const q of queue) if (!q.removed && q.x > 99.2) { ww.remove(q); }

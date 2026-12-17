@@ -86,9 +86,10 @@ export class Lever {
 
 // ---- Kapı (yukarı kayan) ----
 export class Door {
-  constructor(x, y, { w = 0.35, h = 2.6, mat = 'metal', open = false, heavy = false, model = null } = {}) {
+  constructor(x, y, { w = 0.35, h = 2.6, mat = 'metal', open = false, heavy = false, model = null, sound = null } = {}) {
     this.solid = new Solid(x - w / 2, y, w, h, { mat, climb: false });
     this.x = x; this.y = y; this.w = w; this.h = h; this.isOpen = open; this.heavy = heavy; this.modelName = model;
+    this.sound = sound || (heavy ? 'gate_heavy' : 'door_open');
   }
   init(w) {
     w.solids.push(this.solid);
@@ -106,8 +107,8 @@ export class Door {
   sync() { this.mesh.position.y = this.y + this.offset; }
   open(w, instant = false) {
     if (this.isOpen) return; this.isOpen = true;
-    w.audio.sfx(this.heavy ? 'gate_heavy' : 'door_open', { x: this.x, y: this.y });
     if (instant) { this.offset = this.h - 0.2; this.solid.enabled = false; this.sync(); return; }
+    w.audio.sfx(this.sound, { x: this.x, y: this.y, gain: this.sound === 'gate_heavy' && !this.heavy ? 0.6 : 1 });
     w.tween(this, 'offset', this.h - 0.2, this.heavy ? 2.2 : 1.0);
   }
   close(w, instant = false) {

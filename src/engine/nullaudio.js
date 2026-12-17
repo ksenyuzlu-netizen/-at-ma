@@ -4,5 +4,5 @@ export class NullAudio {
   unlock() {} get ready() { return false; }
   setListener() {} setSpace() {} setAmbience() {} setAmbienceParam() {} setHeartbeat() {}
   footstep() {} land() {} breath() {} sfx() {} loop() { return H; } music() {} musicParam() {}
-  stinger() {} silence() {} restore() {} duck() {} setMaster() {} setPaused() {}
+  stinger() {} resetScene() {} setOutputProfile() {} silence() {} restore() {} duck() {} setMaster() {} setPaused() {}
 }

@@ -214,6 +214,7 @@ export class AudioEngine {
       if (DUCKED.includes(name)) {
         const d = G(1), s = G(1);
         b.connect(d); d.connect(s); tail = s;
+        d._bus = s._bus = name;
         this._duckG.push(d); this._silG.push(s);
       }
       tail.connect(this.master);
@@ -467,6 +468,18 @@ export class AudioEngine {
     } catch (e) { this._err(e); }
   }
 
+  /** Sahne değişince (ölüm/yeniden doğma, bölüm geçişi, menü): bölüm döngüleri, gerilim ve kovalama müziği
+   *  bir sonraki sahneye sızmasın. Ortam yatağı setEnv ile yeniden kurulur. */
+  resetScene(fade = 0.4) {
+    try {
+      for (const h of [...this._loops]) h.stop(fade);
+      this._want.tension = 0;
+      if (this.ctx && this._ten) this._ten.set(0, 0.5);
+      if (this._want.music === 'chase') this.music('none', { fade: 1.2 });
+      if (this.ctx && this._silenced) this.restore(0.6);
+    } catch (e) { this._err(e); }
+  }
+
   // ---------------------------------------------------------------- müzik
 
   music(name, opts = {}) {
@@ -513,8 +526,9 @@ export class AudioEngine {
       const v = this._voice('stinger', {});
       const info = fn(v, this) || { len: 3, duck: 0.5 };
       v.done();
-      if (this._silenced) this.restore(kind === 'shock' ? 2 : 1.2);
-      this.duck(info.duck, info.len * 0.6);
+      // ekrandaki eylemin sesi (sfx/foley) stinger'ın altında kaybolmasın: o otobüsler hızla açılır, az bastırılır
+      if (this._silenced) this.restore(kind === 'shock' ? 2 : 1.2, 0.12);
+      this.duck(info.duck, info.len * 0.6, 0.3);
     } catch (e) { this._err(e); }
   }
 
@@ -530,21 +544,24 @@ export class AudioEngine {
     } catch (e) { this._err(e); }
   }
 
-  restore(fade = 1) {
+  restore(fade = 1, fastDiegetic = null) {
     if (!this.ctx) return;
     try {
       const t = this.ctx.currentTime;
       this._silenced = false; this._silTok++;
-      for (const g of this._silG) glide(g.gain, 1, t, Math.max(0.01, fade / 3));
+      for (const g of this._silG) {
+        const f = fastDiegetic != null && (g._bus === 'sfx' || g._bus === 'foley') ? fastDiegetic : fade;
+        glide(g.gain, 1, t, Math.max(0.01, f / 3));
+      }
     } catch (e) { this._err(e); }
   }
 
-  duck(amount = 0.6, sec = 1) {
+  duck(amount = 0.6, sec = 1, diegeticScale = 1) {
     if (!this.ctx) return;
     try {
       const t = this.ctx.currentTime;
-      const lvl = clamp(1 - fin(amount, 0.6), 0, 1);
       for (const g of this._duckG) {
+        const lvl = clamp(1 - fin(amount, 0.6) * (g._bus === 'sfx' || g._bus === 'foley' ? diegeticScale : 1), 0, 1);
         hold(g.gain, t);
         g.gain.setTargetAtTime(lvl, t, 0.04);
         g.gain.setTargetAtTime(1, t + Math.max(0.05, fin(sec, 1)), 0.35);

@@ -116,7 +116,10 @@ function stepSample(v, s, t, I, g = 1) {
   const key = pickStep(s);
   if (!key || !v.eng.sample(key)) return false;
   const run = clamp((I - 0.6) / 0.8, 0, 1);
-  v.smp(key, { t, g: (0.22 + 0.2 * run) * g, rate: rnd(1.05, 1.16), f: 2400 + 5600 * run, type: 'lowpass' });
+  const sg = s === 'wood' ? 1.5 : 1; // ahşap kayıtları alçak ağırlıklı: biraz daha yüksek
+  v.smp(key, { t, g: (0.22 + 0.2 * run) * g * sg * rnd(0.85, 1.08), rate: rnd(1.05, 1.16), f: (2400 + 5600 * run) * rnd(0.85, 1.15), type: 'lowpass' });
+  // ahşap döşeme: telefon hoparlöründe de duyulsun diye kısa orta frekans "tak" katmanı
+  if (s === 'wood') v.hit({ t: t + 0.004, kind: 'pink', type: 'bandpass', f: rnd(650, 950), q: 1.3, a: 0.003, d: 0.045, g: (0.05 + 0.05 * run) * g });
   // orman tabanı: toprağa ince yaprak hışırtısı
   if (s === 'dirt' && v.eng.sample('st_grass0') && chance(0.7)) v.smp(pickStep('grass'), { t: t + 0.01, g: 0.12 * g, rate: rnd(1.1, 1.3), f: 5000, type: 'lowpass' });
   // metal/ızgara: kayıtlı adımın üstüne çınlama

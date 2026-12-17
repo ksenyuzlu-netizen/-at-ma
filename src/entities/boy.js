@@ -39,12 +39,12 @@ export class Boy extends Actor {
 
   get solids() { return this.world.solids; }
 
-  kill(kind = 'catch') {
+  kill(kind = 'catch', landed = false) {
     if (this.dead) return;
     this.dead = true; this.pushing = null; this.hang = null; this.onLadder = null;
     this.vx = 0;
     const w = this.world;
-    w.audio.sfx(kind === 'fall' ? 'death_fall' : 'catch', { x: this.x, y: this.y });
+    w.audio.sfx(landed ? 'impact_big' : kind === 'fall' ? 'death_fall' : 'catch', { x: this.x, y: this.y, gain: landed ? 0.7 : 1 });
     w.audio.breath('none');
     this.play('die', { loop: false, fade: 0.08 });
     w.game.onBoyDeath(kind);
@@ -302,7 +302,7 @@ export class Boy extends Actor {
     const fall = this.fallStart - this.y;
     const w = this.world;
     const surf = w.surfaceAt(this.x, this.y, this.ground);
-    if (fall > 7.5) { this.kill('fall'); return; }
+    if (fall > 7.5) { this.kill('fall', true); return; }
     w.audio.land(surf, this.x, this.y, Math.min(1, 0.3 + fall / 4));
     if (fall > 2.5) { w.camera.shake(0.12 * fall, 0.25); this.play('kneel', { loop: false, fade: 0.05, timeScale: 2.5 }); this._landLock = 0.35; w.audio.sfx('gasp', { x: this.x, y: this.y, gain: 0.6 }); }
     if (surf === 'water') w.audio.sfx('splash', { x: this.x, y: this.y, gain: Math.min(1, 0.4 + fall / 3) });

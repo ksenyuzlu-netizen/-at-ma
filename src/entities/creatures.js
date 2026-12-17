@@ -344,7 +344,7 @@ export class Hound {
         const ry = moveBody(this, 0, this.vy * dt, w.solids);
         if (ry.ground) { this.onGround = true; this.vy = 0; } else this.onGround = false;
         this.vx = move / dt;
-        if (move === 0) { this.play('bark'); if (Math.random() < dt * 0.9) w.audio.sfx('hound_bark', { x: this.x, y: this.y, gain: 0.8 }); }
+        if (move === 0) { this.play('bark'); if (Math.random() < dt * 0.4) w.audio.sfx(Math.random() < 0.6 ? 'hound_bark' : 'hound_snarl', { x: this.x, y: this.y, gain: 0.65 }); }
         else this.play('run');
         if (dy > 1.5 && Math.abs(dx) < 2.5) { this.giveUp = (this.giveUp || 0) + dt; if (this.giveUp > 6) { this.mode = 'idle'; this.giveUp = 0; this._growl.setGain(0.35, 1); this.play('idle'); } }
         boy.fear = Math.min(1, boy.fear + dt * 1.5);

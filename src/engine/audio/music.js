@@ -337,6 +337,18 @@ export const STINGERS = {
     return { len: 2.4, duck: 0.6 };
   },
 
+  /** ölüm: şoktan daha kısık, kısa ve alçak bir darbe + Re'ye oturan boğuk kabarma (her ölümde yorucu olmasın) */
+  death(v) {
+    const t = v.t;
+    v.in.gain.value *= 0.55;
+    boom(v, t, 0.7, 46, 1.2);
+    v.smp('drum_big', { t, g: 0.35, rate: 0.8 });
+    v.hit({ t, a: 0.004, d: 0.5, type: 'bandpass', f: 600, q: 0.8, g: 0.18, kind: 'pink' });
+    v.tone({ t, f: mtof(50), a: 0.02, d: 2.2, g: 0.08, sat: 'warm', satGain: 1.5 });
+    v.tone({ t, f: mtof(57), a: 0.02, d: 1.8, g: 0.04 });
+    return { len: 2.2, duck: 0.35 };
+  },
+
   /** yavaş yükselen uyumsuz kabarma → alçak vuruşa çözülme */
   reveal(v) {
     const t = v.t, dur = 3.2, hitT = t + dur;
@@ -397,7 +409,7 @@ export const STINGERS = {
       }
     });
     v.tone({ t, f: mtof(38), a: 1.5, h: 1.5, d: 3, g: 0.12, sat: 'warm', satGain: 1.5 });
-    v.smp('shimmer', { t: t + 1.2, g: 0.12, rate: 0.6 });
+    v.smp('shimmer', { t: t + 1.2, g: 0.12, rate: 0.6674 }); // Fa/La/Re: Re akoruna oturur
     return { len: 6.5, duck: 0.3 };
   },
 };

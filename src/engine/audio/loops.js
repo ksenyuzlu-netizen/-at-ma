@@ -200,7 +200,7 @@ export const LOOPS = {
 
   light_buzz(v, o, E) {
     const t = v.t;
-    const b = v.osc('sawtooth', 100, t), hp = v.f('highpass', 250, 0.7), pk = v.f('peaking', 1200, 1.5, 6), bg = v.g(0.05);
+    const b = v.osc('sawtooth', 110, t), hp = v.f('highpass', 250, 0.7), pk = v.f('peaking', 1200, 1.5, 3), bg = v.g(0.05); // 110 Hz = La: kasaba lamba uğultusuyla aynı perde
     v.chain(b, hp, pk, bg);
     const a = v.noise('white', t), ab = v.f('bandpass', 5000, 0.6), ag = v.g(0.012);
     v.chain(a, ab, ag);
@@ -313,7 +313,7 @@ export const LOOPS = {
     v.chain(c, cb, cg); cg.connect(v.in);
     const s = v.osc('impulse', 48, t), sb = v.f('bandpass', 900, 3), sg = v.g(0.035);
     v.chain(s, sb, sg); sg.connect(v.in);
-    const m = v.osc('sawtooth', 115, t), ml = v.f('lowpass', 700, 0.8), mg = v.g(0.03);
+    const m = v.osc('sawtooth', 110, t), ml = v.f('lowpass', 700, 0.8), mg = v.g(0.03); // La: ninniyle akortlu
     v.chain(m, ml, mg); mg.connect(v.in);
     const f = v.noise('pink', t), fb = v.f('bandpass', 600, 0.5), fg = v.g(0.05);
     v.chain(f, fb, fg); fg.connect(v.in);

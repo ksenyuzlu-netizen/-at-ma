@@ -43,6 +43,8 @@ html,body{width:100%;height:100%;background:#05070a;overflow:hidden;overscroll-b
 #menu .chapters button[disabled]{opacity:.25;cursor:default}
 #menu .hp{opacity:.45;display:flex;gap:6px;align-items:center}
 #menu .hp svg{width:20px;height:20px}
+#menu .hpbtn{background:none;border:0;padding:6px 10px;color:#e7dcc8;font:13px Georgia;cursor:pointer}
+#menu .hpbtn.on{opacity:.9}
 #pausemenu{position:fixed;inset:0;display:none;align-items:center;justify-content:center;gap:22px;background:#000a;pointer-events:auto;z-index:6}
 #pausemenu.on{display:flex}
 #pausemenu button{width:60px;height:60px;border-radius:50%;border:1.5px solid #ffffff40;background:#0006;display:flex;align-items:center;justify-content:center}

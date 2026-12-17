@@ -149,10 +149,10 @@ export const FOREST = {
     w.trigger(184, -1, 1, 8, () => capture(w, game));
 
     // ---------------- Son: gölgeyle ilk kapı ----------------
-    const gate = f.gate = w.add(new Door(200.5, 0, { w: 0.4, h: 3.2, model: 'gate' }));
+    const gate = f.gate = w.add(new Door(200.5, 0, { w: 0.4, h: 3.2, model: 'gate', sound: 'gate_heavy' }));
     gate.solid.grate = true; gate.solid.climb = false;
     for (const x of [195, 206]) w.prop('fence', x, 0, -0.6, { height: 1.4 });
-    w.add(new Lever(202.6, 0, { onPull: () => { gate.open(w); w.audio.sfx('gate_heavy', { x: 200, y: 0 }); f.gateOpen = true; } }));
+    w.add(new Lever(202.6, 0, { onPull: () => { gate.open(w); f.gateOpen = true; } }));
     w.trigger(210, -1, 1, 8, () => game.nextLevel());
 
     if (cp >= 4) { sl.light.on = false; sl.lethal = false; f.captured = true; }

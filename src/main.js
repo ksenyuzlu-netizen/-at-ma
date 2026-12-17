@@ -13,7 +13,7 @@ const params = new URLSearchParams(location.search);
 // Bölüm betiklerinde kullanılan takma adlar → ses motorundaki gerçek adlar
 const SFX_ALIAS = {
   giggle: 'sister_giggle', door_bang: 'door_slam', jar_open: 'jar_clink', jar_close: 'jar_clink', suck: 'whoosh',
-  paper: 'pickup', brake: 'engine_start', stomp: 'thud', alarm: 'radio_chatter', creak: 'wood_creak', shatter: 'glass_break',
+  paper: 'paper', brake: 'brake', stomp: 'thud', alarm: 'radio_chatter', creak: 'wood_creak', shatter: 'glass_break',
 };
 async function makeAudio() {
   try {
@@ -47,6 +47,10 @@ async function boot() {
   menu.id = 'menu';
   document.body.appendChild(menu);
 
+  // ses çıkışı: kulaklık (tam bas) / hoparlör (telefon hoparlörüne göre süzülmüş). Tercih saklanır.
+  const HPKEY = 'golgesiz.hp';
+  const hpOn = () => { try { return localStorage.getItem(HPKEY) === '1'; } catch { return false; } };
+  game.audio.setOutputProfile?.(hpOn() ? 'full' : 'auto');
   const renderMenu = () => {
     const s = game.save;
     const chapters = LEVELS.map((l, i) => `<button data-ch="${i}" ${i > s.maxChapter ? 'disabled' : ''} aria-label="Bölüm ${i}">${i === 0 ? '·' : ROMAN[i] || i}</button>`).join('');
@@ -54,7 +58,7 @@ async function boot() {
     menu.innerHTML = `<h1>GÖLGESİZ</h1>
       <div class="row"><button data-a="play" aria-label="Oyna">${ICON.play}</button></div>
       ${s.maxChapter > 0 ? `<div class="chapters">${chapters}</div>` : ''}
-      <div class="hp">${ICON.phones}</div>${photos}`;
+      <button class="hp hpbtn ${hpOn() ? 'on' : ''}" data-hp="1" aria-label="Kulaklık">${ICON.phones}<span>${hpOn() ? 'kulaklık' : 'hoparlör'}</span></button>${photos}`;
   };
 
   const showMenu = async () => {
@@ -68,6 +72,10 @@ async function boot() {
   menu.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b || b.disabled) return;
     game.audio.unlock();
+    if (b.dataset.hp) {
+      const on = !hpOn(); try { localStorage.setItem(HPKEY, on ? '1' : '0'); } catch {}
+      game.audio.setOutputProfile?.(on ? 'full' : 'auto'); renderMenu(); return;
+    }
     menu.classList.add('hide');
     game.audio.music('none');
     await game.world?.tween(game.renderer.post, 'fade', 1, 1.2);

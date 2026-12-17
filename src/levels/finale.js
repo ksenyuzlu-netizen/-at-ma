@@ -179,7 +179,7 @@ async function fatherScene(w, game) {
   w.noShadow = false;
   game.checkpoint(2);
   // baba zorlanıyor: buhar ve titreme
-  w.updaters.push((dt, ww) => { if (Math.random() < dt * 0.6) ww.audio.sfx('steam_burst', { x: 49, y: 2, gain: 0.3 }); });
+  w.updaters.push((dt, ww) => { if (Math.random() < dt * 0.16) ww.audio.sfx('steam_burst', { x: 49, y: 2, gain: 0.2 }); });
 }
 
 // ================= SON A: ışığa yürü =================
@@ -218,7 +218,7 @@ async function endingA(w, game) {
     boy.walkTo(TOWN + 18, { speed: 0.6, anim: 'walk', timeScale: 0.7 });
     c.camTo({ x: TOWN + 8, y: 1.4, dist: 10, height: 0.5, k: 50, fov: 34 });
     c.audio.music?.('none', { fade: 2 });
-    w.audio.setAmbience?.('town', 2);
+    w.audio.setAmbience?.('town', 2); w.audio.setSpace?.('street', 1.5);
     await c.wait(5.5);
     c.camTo({ x: TOWN + 9, y: 1.5, dist: 3.4, height: 0.05, k: 0.4, fov: 28 }); // atkı hâlâ kehribar
     await c.wait(3.5);
@@ -283,7 +283,7 @@ async function endingB(w, game) {
     c.tween(c.post, 'fade', 0, 1.6);
     boy.setDrain(0); boy.face(1);
     c.camTo({ x: TOWN + 7, y: 1.6, dist: 12, height: 0.5, k: 50, fov: 36 });
-    w.audio.setAmbience?.('town', 2);
+    w.audio.setAmbience?.('town', 2); w.audio.setSpace?.('street', 1.5);
     for (const [i, k] of f.townSet.entries()) {
       after(w, 0.6 + i * 0.35, () => { w.tween(k, '_dr', 0.05, 2.5); k.play(i % 3 === 0 ? 'stagger' : 'look', { fade: 0.4 }); if (i % 2) w.audio.sfx('sob', { x: k.x, y: 1.5, gain: 0.35 }); });
     }
@@ -353,7 +353,7 @@ async function homeScene(w, game, kind) {
       sis.play('sit', { fade: 0.6 });
       await c.wait(1.2);
       const rabbit = makePuppet('rabbit', { scale: 0.8 }); rabbit.position.set(HOME + 0.9, 1.75, WALLZ + 0.03); w.scene.add(rabbit);
-      c.sfx('sister_giggle', { x: HOME, y: 1, gain: 0.5 });
+      c.sfx('sister_giggle', { x: HOME, y: 1, gain: 0.9 });
       c.audio.music?.('lullaby', { degrade: 0.0, gain: 0.45, fade: 2 });
       c.camTo({ x: HOME + 1.2, y: 1.8, dist: 4.2, height: 0.1, k: 0.4, fov: 30 });
       await c.wait(3.4);
@@ -378,7 +378,7 @@ async function homeScene(w, game, kind) {
       c.tween(c.post, 'fade', 0, 2.2);
       c.audio.music?.('lullaby', { degrade: 0.0, gain: 0.45, fade: 2 });
       await c.wait(3.2);
-      c.sfx('sister_giggle', { x: HOME, y: 1, gain: 0.4 });
+      c.sfx('sister_giggle', { x: HOME, y: 1, gain: 0.8 });
       c.camTo({ x: HOME + 0.3, y: 1.7, dist: 5.6, height: 0.1, k: 0.3, fov: 32 });
       await c.wait(2.4);
       c.tween(gShadow.mat, 'opacity', 0.75, 3.5);

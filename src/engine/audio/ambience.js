@@ -196,7 +196,7 @@ export const BEDS = {
       v.chain(m, mb, mg); mg.connect(v.in);
       // senkron nabız gibi atan sokak lambaları
       // (iki lamba grubu: 110 Hz (La, müzikle uyumlu) vızıltı + balast "cızırtısı"; ikisi de aynı nabızla atar)
-      const bz = v.osc('sawtooth', 110, t), bh = v.f('highpass', 250, 0.7), bpk = v.f('peaking', 1200, 1.5, 6), bpk2 = v.f('peaking', 2600, 4, 8), bg = v.g(0.26);
+      const bz = v.osc('sawtooth', 110, t), bh = v.f('highpass', 250, 0.7), bpk = v.f('peaking', 1200, 1.5, 3), bpk2 = v.f('peaking', 2600, 2, 3), bg = v.g(0.26);
       const bz2 = v.osc('square', 110.4, t), bz2g = v.g(0.05);
       const arc = v.noise('white', t), ab = v.f('bandpass', 5000, 0.6), ag = v.g(0.02);
       const lg = v.g(1), lpn = v.panNode(0.3);
@@ -270,7 +270,7 @@ export const BEDS = {
     },
   },
   heart: {
-    level: 0.11,
+    level: 0.08, // kalp/final yatağı ayak seslerini gömmesin (≈ −3 dB)
     defaults: {},
     build(b) {
       const v = b.v, t = v.t;
@@ -278,7 +278,7 @@ export const BEDS = {
       const sum = v.g(1);
       // kısmi sesler 3 gruba ayrılır; her grup tek bir yavaş rastgele kontrolle nefes alır (CPU dostu)
       const groups = [0.13, 0.21, 0.29].map((r) => { const gg = v.g(0.75); v.mod(gg.gain, 0.35, r, t); gg.connect(sum); return gg; });
-      [[1, 0.5], [2, 0.32], [3, 0.24], [4, 0.2], [5, 0.14], [6, 0.16], [7, 0.08], [8, 0.1], [10, 0.07], [12, 0.05], [16, 0.025]].forEach(([h, g], i) => {
+      [[1, 0.5], [2, 0.32], [3, 0.24], [4, 0.22], [6, 0.18], [7, 0.06], [8, 0.12], [12, 0.06], [16, 0.025]].forEach(([h, g], i) => {
         const o = v.osc('sine', f0 * h * (1 + rnd(-0.0015, 0.0015)), t), og = v.g(g);
         o.connect(og); og.connect(groups[i % 3]);
       });
@@ -293,7 +293,7 @@ export const BEDS = {
       br.connect(d3); d3.connect(ag.gain);
       v.chain(air, ab, ag); ag.connect(v.in);
       // sızan, yavaşlamış, bozuk ninni hayaleti
-      const gp = v.g(1), dl = v.delay(0.03, 0.1), gpre = v.g(3), gw = v.ws('hard'), gb = v.f('bandpass', 900, 0.7), gg = v.g(0.05), gwet = v.g(0.6);
+      const gp = v.g(1), dl = v.delay(0.03, 0.1), gpre = v.g(3), gw = v.ws('hard'), gb = v.f('bandpass', 900, 0.7), gg = v.g(0.032), gwet = v.g(0.6);
       v.lfo(dl.delayTime, 0.006, 0.4, t);
       v.chain(gp, dl, gpre, gw, gb, gg); gg.connect(v.in); gg.connect(gwet); gwet.connect(b.E.reverbIn);
       const ev = lullabyEvents(false).filter((e) => e.kind === 'mel' || e.kind === 'bass');
@@ -306,7 +306,7 @@ export const BEDS = {
           const e = ev[i];
           if (chance(0.75)) {
             const n = new Voice(b.E, gp, { t: tt });
-            musicBox(n, tt, e.midi - 12, e.kind === 'mel' ? 1 : 0.6, { cents: rnd(-40, 40), decay: 1.6 });
+            musicBox(n, tt, e.midi - 12, e.kind === 'mel' ? 1 : 0.6, { cents: rnd(-8, 8), decay: 1.6 });
             n.done();
           }
           i++;
@@ -405,13 +405,13 @@ export class Tension {
     const v = this.v = new Voice(E, this.out, { persistent: true });
     const t = v.t;
     const lp = v.f('lowpass', 320, 0.8), pre = v.g(2), ws = v.ws('warm'), g = v.g(0.2);
-    for (const [f, dt] of [[55, -4], [58.27, 4], [82.4, 0]]) {
+    for (const [f, dt] of [[55, -4], [58.27, 4], [73.42, 0]]) {
       const o = v.osc('sawtooth', f, t); o.detune.value = dt;
       v.mod(o.detune, 8, 0.15, t);
       o.connect(lp);
     }
     v.chain(lp, pre, ws, g); g.connect(v.in);
-    for (const f of [1975.5, 2093, 2217.5]) {
+    for (const f of [1760, 1864.66]) {
       const o = v.osc('sine', f, t), og = v.g(0.004);
       v.mod(og.gain, 0.004, 0.2, t);
       o.connect(og); og.connect(v.in);

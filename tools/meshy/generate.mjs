@@ -154,15 +154,18 @@ async function runModel(a) {
 }
 
 let spent = 0;
-for (const a of spec.assets) {
-  if (only.length && !only.includes(a.id)) continue;
-  if (a.skip) continue;
-  console.log(`▶ ${a.id} (${a.kind})`);
-  try {
-    if (a.kind === 'img') await runImage(a); else await runModel(a);
-  } catch (e) {
-    console.error(`✗ ${a.id}: ${e.message}`);
+// --par=N: N varlık aynı anda (tek süreç → kilit dosyası tutarlı kalır)
+const PAR = +(args.find(a => a.startsWith('--par='))?.slice(6) || 1);
+const queue = spec.assets.filter(a => (!only.length || only.includes(a.id)) && !a.skip);
+await Promise.all(Array.from({ length: PAR }, async () => {
+  for (let a; (a = queue.shift());) {
+    console.log(`▶ ${a.id} (${a.kind})`);
+    try {
+      if (a.kind === 'img') await runImage(a); else await runModel(a);
+    } catch (e) {
+      console.error(`✗ ${a.id}: ${e.message}`);
+    }
   }
-}
+}));
 for (const v of Object.values(lock)) spent += v.credits || 0;
 console.log(`Toplam harcanan (kilit dosyasına göre): ${spent} kredi`);

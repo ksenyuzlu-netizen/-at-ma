@@ -12,21 +12,28 @@ const _hp = new THREE.Vector3();
 // El feneri: gövde + kafa + parlayan cam (yerel +x yönüne bakar; tutma noktası orijin)
 let _torchMats = null;
 function makeFlashlight() {
+  // karanlıkta da okunsun: açık renkli fırçalanmış metal gövde, tırtıklı sap, parlak reflektör ağzı
   _torchMats ||= {
-    body: new THREE.MeshStandardMaterial({ color: 0x23262a, roughness: 0.45, metalness: 0.7 }),
-    ring: new THREE.MeshStandardMaterial({ color: 0x6b6e70, roughness: 0.3, metalness: 0.9 }),
+    body: new THREE.MeshStandardMaterial({ color: 0x5a5f66, roughness: 0.38, metalness: 0.75, emissive: 0x1c1f24, emissiveIntensity: 1 }),
+    grip: new THREE.MeshStandardMaterial({ color: 0x24272b, roughness: 0.8, metalness: 0.2 }),
+    ring: new THREE.MeshStandardMaterial({ color: 0xb8bcc0, roughness: 0.22, metalness: 0.95, emissive: 0x3a3c40, emissiveIntensity: 1 }),
+    refl: new THREE.MeshBasicMaterial({ color: 0xffe7b8, toneMapped: false, side: THREE.DoubleSide }),
   };
-  const g = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.2, 10), _torchMats.body);
-  body.rotation.z = -Math.PI / 2; body.position.x = 0.04; g.add(body);
-  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.026, 0.07, 12), _torchMats.body);
-  head.rotation.z = -Math.PI / 2; head.position.x = 0.165; g.add(head);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.041, 0.006, 6, 14), _torchMats.ring);
-  ring.rotation.y = Math.PI / 2; ring.position.x = 0.2; g.add(ring);
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.037, 14), new THREE.MeshBasicMaterial({ color: 0xfff4dc, toneMapped: false }));
-  lens.rotation.y = Math.PI / 2; lens.position.x = 0.201; g.add(lens);
-  g.userData.lens = lens;
-  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  const M = _torchMats, g = new THREE.Group(), cyl = (r0, r1, len, x, m, seg = 14) => {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, len, seg), m); c.rotation.z = -Math.PI / 2; c.position.x = x; g.add(c); return c; };
+  cyl(0.03, 0.03, 0.2, 0.02, M.body);                       // gövde (pil yuvası)
+  for (let i = 0; i < 4; i++) cyl(0.033, 0.033, 0.018, -0.05 + i * 0.034, M.grip); // lastik tutma halkaları
+  cyl(0.026, 0.03, 0.03, -0.095, M.ring);                  // arka kapak
+  cyl(0.06, 0.032, 0.1, 0.17, M.body);                      // kafa (konik)
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.008, 8, 20), M.ring);
+  ring.rotation.y = Math.PI / 2; ring.position.x = 0.222; g.add(ring);
+  // reflektör çanağı: içe doğru parlayan koni + ortada ampul
+  const refl = new THREE.Mesh(new THREE.ConeGeometry(0.054, 0.03, 18, 1, true), M.refl);
+  refl.rotation.z = Math.PI / 2; refl.position.x = 0.207; g.add(refl);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.054, 18), new THREE.MeshBasicMaterial({ color: 0xfff4dc, toneMapped: false, transparent: true, opacity: 0.9 }));
+  lens.rotation.y = Math.PI / 2; lens.position.x = 0.223; g.add(lens);
+  g.userData.lens = lens; g.userData.refl = refl;
+  g.traverse(o => { if (o.isMesh) o.castShadow = o !== lens && o !== refl; });
   return g;
 }
 
@@ -165,7 +172,7 @@ export class Hunter extends Actor {
   init(w) {
     super.init(w); this.world = w;
     if (this.lampOn) {
-      this.lamp = w.light({ x: this.x, y: this.y + 1.35, kind: 'hunter', range: this.range, angle: this.angle, color: 0xfff1d6, intensity: 40, volume: 0.2, glowSize: 0.32 });
+      this.lamp = w.light({ x: this.x, y: this.y + 1.35, kind: 'hunter', range: this.range, angle: this.angle, color: 0xfff1d6, intensity: 40, volume: 0.2, glowSize: 0.12 });
       this.lamp.owner = this;
       this.lamp.coneIntensity = 0.2;
       this.torch = makeFlashlight(); w.scene.add(this.torch);
@@ -195,9 +202,9 @@ export class Hunter extends Actor {
       const hp = this.handPos(hand, _hp);
       const t = this.torch;
       t.position.copy(hp); t.rotation.set(0, 0, dir);
-      const L = 0.2;
+      const L = 0.23; // ışık tam fenerin camından çıkar
       this.lamp.x = hp.x + Math.cos(dir) * L; this.lamp.y = hp.y + Math.sin(dir) * L; this.lamp.z = hp.z;
-      t.userData.lens.material.color.setScalar(this.lamp.on ? 1 : 0.15);
+      t.userData.lens.material.color.setScalar(this.lamp.on ? 1 : 0.15); t.userData.refl.visible = this.lamp.on;
     }
     if (Math.abs(this.vx) > 0.1) {
       this.stepD += Math.abs(this.vx) * dt;

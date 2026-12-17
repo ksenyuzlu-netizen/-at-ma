@@ -3,6 +3,41 @@ import * as THREE from 'three';
 import { Solid, moveBody, boxFree, overlap } from '../engine/physics.js';
 import { instance } from '../engine/assets.js';
 import { makeInkMaterial } from '../engine/fx.js';
+import { pbrMaterial, worldUV, hasPBR } from '../engine/pbr.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+// Gerçek ahşap sandık: tahta gövde, koyu çıta çerçeve, ön/arka çapraz destek, demir köşe sacları.
+// Taban ortası orijinde. Dokular yerel UV ile (sandık hareket ettikçe doku kaymaz).
+let _crateMats = null;
+function makeWoodCrate(w, h, d = 1.0) {
+  _crateMats ||= {
+    body: pbrMaterial('crate', '#6a5538'), frame: pbrMaterial('wood', '#4a3a29'), iron: pbrMaterial('metal', '#2e2c2a'),
+  };
+  for (const m of Object.values(_crateMats)) { m.emissive = new THREE.Color(0x3a2e22); m.emissiveMap = m.map; m.emissiveIntensity = 0.35; }
+  const M = _crateMats, g = new THREE.Group(), t = Math.min(0.085, w * 0.1, h * 0.1);
+  const add = (geo, mat, x, y, z, tile, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.z = rz; worldUV(geo, tile, { x: x * 3.1, y: y * 2.3, z: 0 }); m.castShadow = true; m.receiveShadow = true; g.add(m); return m; };
+  const rb = (a, b, c, r = 0.012) => new RoundedBoxGeometry(a, b, c, 2, Math.min(r, a / 3, b / 3, c / 3));
+  // gövde: yatay tahtalar (doku dikey tahtalı → UV döndürülür)
+  const body = rb(w - t * 0.6, h - t * 0.6, d - t * 0.6, 0.01);
+  add(body, M.body, 0, h / 2, 0, 0.9);
+  { const uv = body.attributes.uv; for (let i = 0; i < uv.count; i++) { const u = uv.getX(i), v = uv.getY(i); uv.setXY(i, v, u); } }
+  // 12 kenar çıtası
+  for (const sy of [t / 2, h - t / 2]) for (const sz of [-d / 2 + t / 2, d / 2 - t / 2]) add(rb(w, t, t), M.frame, 0, sy, sz, 1.4);
+  for (const sx of [-w / 2 + t / 2, w / 2 - t / 2]) for (const sz of [-d / 2 + t / 2, d / 2 - t / 2]) add(rb(t, h - 2 * t, t), M.frame, sx, h / 2, sz, 1.4);
+  for (const sx of [-w / 2 + t / 2, w / 2 - t / 2]) for (const sy of [t / 2, h - t / 2]) add(rb(t, t, d - 2 * t), M.frame, sx, sy, 0, 1.4);
+  // ön ve arka yüzde çapraz destek
+  const iw = w - 2 * t, ih = h - 2 * t, L = Math.hypot(iw, ih), ang = Math.atan2(ih, iw);
+  for (const sz of [d / 2 - t * 0.35, -d / 2 + t * 0.35]) add(rb(L - t * 0.5, t * 0.85, t * 0.5), M.frame, 0, h / 2, sz, 1.4, sz > 0 ? ang : -ang);
+  // demir köşe sacları (8 köşe, öne/yana bakan L parçalar)
+  const c = t * 1.9, th = 0.012;
+  for (const sx of [-1, 1]) for (const sy of [0, 1]) for (const sz of [-1, 1]) {
+    const x = sx * (w / 2 - c / 2 + th), y = sy ? h - c / 2 + th : c / 2 - th, z = sz * (d / 2 + th / 2);
+    add(new THREE.BoxGeometry(c, c, th), M.iron, x, y, z, 0.6);
+    add(new THREE.BoxGeometry(th, c, c), M.iron, sx * (w / 2 + th / 2), y, sz * (d / 2 - c / 2 + th), 0.6);
+  }
+  g.userData.size = new THREE.Vector3(w, h, d);
+  return g;
+}
 
 // ---- İtilebilir kutu (ışığı engeller) ----
 export class Crate {
@@ -16,10 +51,13 @@ export class Crate {
   get y() { return this.solid.y; }
   init(world) {
     world.solids.push(this.solid);
-    this.mesh = instance(this.model, { height: this.h, glow: 0x8a7458, glowI: 0.3 }); // itilebilir kutu karanlıkta seçilsin
-    const sz = this.mesh.userData.size;
-    this.mesh.scale.x = this.w / Math.max(0.01, sz.x);
-    this.mesh.scale.z = 1.0 / Math.max(0.01, sz.z);
+    if (this.model === 'crate' && hasPBR('crate')) this.mesh = makeWoodCrate(this.w, this.h, 1.0);
+    else {
+      this.mesh = instance(this.model, { height: this.h, glow: 0x8a7458, glowI: 0.3 }); // itilebilir kutu karanlıkta seçilsin
+      const sz = this.mesh.userData.size;
+      this.mesh.scale.x = this.w / Math.max(0.01, sz.x);
+      this.mesh.scale.z = 1.0 / Math.max(0.01, sz.z);
+    }
     world.scene.add(this.mesh);
     this.sync();
   }

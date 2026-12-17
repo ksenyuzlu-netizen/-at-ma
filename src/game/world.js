@@ -2,11 +2,13 @@
 import * as THREE from 'three';
 import { Solid, segmentBlocked, overlap } from '../engine/physics.js';
 import { makeTexture, gradientTexture } from '../engine/textures.js';
+import { pbrMaterial, worldUV, pbrTile, hasPBR } from '../engine/pbr.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { instance, image } from '../engine/assets.js';
-import { makeLightCone, makeShaft, makeFogLayer, Particles, Burst, shared } from '../engine/fx.js';
+import { makeLightCone, makeShaft, makeFogLayer, Particles, Burst, shared, flashlightCookie } from '../engine/fx.js';
 import { BreathVapor } from '../entities/breathing.js';
 
-const SPOT_POOL = 4, POINT_POOL = 4;
+const SPOT_POOL = 4, POINT_POOL = 4, SPOT_SHADOWS = 2;
 
 // Doku tekrarını kır: dünya konumuna bağlı geniş ölçekli ton değişimi + dokunun döndürülmüş ikinci örneği
 function macroVariation(sh) {
@@ -26,6 +28,34 @@ float mNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
   sampledDiffuseColor.rgb *= 0.8 + 0.34 * mNoise(mw * 0.06 + 13.0);
   diffuseColor *= sampledDiffuseColor;
 #endif`);
+}
+
+// PBR dokular için: desen bozulmasın (normal haritası ile uyumlu kalsın), yalnızca geniş ölçekli ton,
+// leke ve duvarlarda yağmur izi gibi dikey kirlenme
+function macroPBR(sh) {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMacroW;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMacroW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vMacroW;
+float mHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float mNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mHash(i), mHash(i + vec2(1.0, 0.0)), f.x), mix(mHash(i + vec2(0.0, 1.0)), mHash(i + vec2(1.0, 1.0)), f.x), f.y); }`)
+    .replace('#include <map_fragment>', `#ifdef USE_MAP
+  vec4 sampledDiffuseColor = texture2D(map, vMapUv);
+  vec2 mw = vMacroW.xz + vec2(vMacroW.y * 0.6, vMacroW.y * 0.3);
+  float tone = 0.8 + 0.36 * mNoise(mw * 0.06 + 13.0);
+  float blot = mNoise(mw * 0.33) * 0.6 + mNoise(mw * 1.07 + 3.0) * 0.4;
+  float streak = mNoise(vec2((vMacroW.x + vMacroW.z) * 1.9, vMacroW.y * 0.11));
+  sampledDiffuseColor.rgb *= tone * (0.84 + 0.24 * blot) * (0.88 + 0.16 * streak);
+  diffuseColor *= sampledDiffuseColor;
+#endif`);
+}
+
+// Kenarları hafifçe yuvarlatılmış kutu: köşeler ışığı yakalar, "dijital küp" hissi kalkar
+function boxGeo(w, h, d, round, bevel) {
+  const r = Math.min(bevel ?? 0.035, w * 0.2, h * 0.2, d * 0.2);
+  if (!round || r < 0.006) return new THREE.BoxGeometry(w, h, d);
+  return new RoundedBoxGeometry(w, h, d, 2, r);
 }
 
 export class World {
@@ -72,7 +102,14 @@ export class World {
     this.spots = []; this.points = [];
     for (let i = 0; i < SPOT_POOL; i++) {
       const s = new THREE.SpotLight(0xffffff, 0, 12, 0.4, 0.5, 1.6);
-      s.castShadow = false; this.scene.add(s, s.target); this.spots.push(s);
+      // en yakın iki spot gerçek gölge düşürür + fener deseni (ışık duvarı geçmez, çocuğun gölgesi duvara düşer).
+      // Program değişip shader yeniden derlenmesin diye bu ayar hep sabit kalır.
+      if (i < SPOT_SHADOWS) {
+        s.castShadow = true; s.map = flashlightCookie(); s.penumbra = 0.3;
+        const mob = game?.renderer?.isMobile; s.shadow.mapSize.set(mob ? 512 : 1024, mob ? 512 : 1024);
+        s.shadow.bias = -0.0006; s.shadow.normalBias = 0.035; s.shadow.camera.near = 0.15;
+      } else s.castShadow = false;
+      this.scene.add(s, s.target); this.spots.push(s);
     }
     for (let i = 0; i < POINT_POOL; i++) {
       const p = new THREE.PointLight(0xffaa55, 0, 8, 1.8); this.scene.add(p); this.points.push(p);
@@ -121,6 +158,10 @@ export class World {
 
   // ---------------- Yapı yardımcıları ----------------
   mat(kind, color, rep = [1, 1]) {
+    if (hasPBR(kind)) {
+      const m = pbrMaterial(kind, color, rep); m.onBeforeCompile = macroPBR; m.customProgramCacheKey = () => 'macroPBR';
+      return m;
+    }
     const tex = makeTexture(kind, { color }).clone();
     tex.needsUpdate = true; tex.repeat.set(rep[0], rep[1]);
     const m = new THREE.MeshStandardMaterial({ map: tex, color: 0xffffff, roughness: 0.95, metalness: kind === 'metal' ? 0.35 : 0.0 });
@@ -136,8 +177,9 @@ export class World {
       const z0 = o.z0 ?? -(o.depth ?? 3), z1 = o.z1 ?? (o.front ?? 1.2);
       const d = z1 - z0;
       const kind = o.tex || ({ dirt: 'dirt', grass: 'dirt', wood: 'wood', metal: 'metal', grate: 'metal', concrete: 'concrete', snow: 'snow', carpet: 'wallpaper' }[s.mat] || 'concrete');
-      const mm = this.mat(kind, o.color || '#4a4e54', [Math.max(1, w / 2), Math.max(1, h / 2)]);
-      if (o.glow) { mm.emissive = new THREE.Color(o.glow); mm.emissiveMap = mm.map; mm.emissiveIntensity = o.glowI ?? 0.5; } // arkadan aydınlanan yüzler simsiyah kalmasın
+      const pbr = hasPBR(kind);
+      let mm = this.mat(kind, o.color || '#4a4e54', pbr ? [1, 1] : [Math.max(1, w / 2), Math.max(1, h / 2)]);
+      if (o.glow) { mm.emissive = new THREE.Color(o.glow); mm.emissiveMap = mm.map; mm.emissiveIntensity = (o.glowI ?? 0.5) * (pbr ? 0.55 : 1); } // arkadan aydınlanan yüzler simsiyah kalmasın
       let mesh;
       if (o.grate) {
         mesh = new THREE.Group();
@@ -146,8 +188,10 @@ export class World {
         for (let i = 0; i <= n; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.04, h, 0.04), barM); b.position.set(x + (i / n) * w, y + h / 2, 0.2); b.castShadow = true; mesh.add(b); }
         for (const yy of [y + 0.05, y + h - 0.05]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, 0.06), barM); b.position.set(x + w / 2, yy, 0.2); mesh.add(b); }
       } else {
-        mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mm);
-        mesh.position.set(x + w / 2, y + h / 2, (z0 + z1) / 2);
+        const pos = { x: x + w / 2, y: y + h / 2, z: (z0 + z1) / 2 };
+        mesh = new THREE.Mesh(boxGeo(w, h, d, pbr, o.bevel), mm);
+        if (pbr) worldUV(mesh.geometry, pbrTile(kind), pos);
+        mesh.position.set(pos.x, pos.y, pos.z);
         mesh.castShadow = o.castShadow !== false; mesh.receiveShadow = true;
       }
       this.scene.add(mesh); s.mesh = mesh;
@@ -159,9 +203,11 @@ export class World {
 
   // Görsel kutu (çarpışmasız)
   deco(x, y, z, w, h, d, o = {}) {
-    let mm = o.material || this.mat(o.tex || 'concrete', o.color || '#3b3f44', o.rep || [Math.max(1, w / 2), Math.max(1, h / 2)]);
-    if (o.glow && !o.material) { mm = mm.clone(); mm.emissive = new THREE.Color(o.glow); mm.emissiveMap = mm.map; mm.emissiveIntensity = o.glowI ?? 0.5; } // karanlıkta dümdüz siyah delik gibi görünmesin
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mm);
+    const kind = o.tex || 'concrete', pbr = !o.material && hasPBR(kind) && !o.rep;
+    let mm = o.material || this.mat(kind, o.color || '#3b3f44', pbr ? [1, 1] : (o.rep || [Math.max(1, w / 2), Math.max(1, h / 2)]));
+    if (o.glow && !o.material) { mm.emissive = new THREE.Color(o.glow); mm.emissiveMap = mm.map; mm.emissiveIntensity = (o.glowI ?? 0.5) * (pbr ? 0.55 : 1); } // karanlıkta dümdüz siyah delik gibi görünmesin
+    const m = new THREE.Mesh(boxGeo(w, h, d, pbr && !o.rotY && !o.rotZ, o.bevel), mm);
+    if (pbr) worldUV(m.geometry, pbrTile(kind), (o.rotY || o.rotZ) ? { x: 0, y: 0, z: 0 } : { x, y, z });
     m.position.set(x, y, z); m.castShadow = o.castShadow ?? true; m.receiveShadow = true;
     if (o.rotY) m.rotation.y = o.rotY; if (o.rotZ) m.rotation.z = o.rotZ;
     this.scene.add(m); return m;
@@ -275,6 +321,19 @@ export class World {
     return !segmentBlocked(L.x, L.y, px, py, this.solids, s => !s.grate && s !== L.ignoreSolid);
   }
 
+  // 2B ışın: (x,y)'den (dx,dy) yönünde ilk katıya uzaklık (yoksa maxLen)
+  rayHit(x, y, dx, dy, maxLen, pred) {
+    let best = maxLen;
+    for (const s of this.solids) {
+      if (s.enabled === false || s.oneWay || s.grate || (pred && !pred(s))) continue;
+      let t0 = 0, t1 = best;
+      if (Math.abs(dx) < 1e-6) { if (x < s.x || x > s.x + s.w) continue; } else { let a = (s.x - x) / dx, b = (s.x + s.w - x) / dx; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b); }
+      if (Math.abs(dy) < 1e-6) { if (y < s.y || y > s.y + s.h) continue; } else { let a = (s.y - y) / dy, b = (s.y + s.h - y) / dy; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b); }
+      if (t0 <= t1 && t0 > 0.02 && t0 < best) best = t0;
+    }
+    return best;
+  }
+
   litBy(px, py, pred) {
     for (const L of this.lights) { if (pred && !pred(L)) continue; if (this.isLitBy(L, px, py)) return L; }
     return null;
@@ -295,10 +354,12 @@ export class World {
         L.cone.material.uniforms.intensity.value = (L.coneIntensity ?? 0.35) * L.level;
         // huzmenin vurduğu zeminin yüksekliği (yumuşak bitiş için)
         if (!L._fT || (L._fT -= dt) <= 0) {
-          L._fT = 0.25;
+          L._fT = L.owner ? 0.06 : 0.25;
           const ex = L.x + Math.cos(L.dir) * L.range * 0.5; let fy = -1e4;
           for (const s of this.solids) if (s.enabled !== false && !s.oneWay && ex >= s.x && ex <= s.x + s.w && s.y + s.h <= L.y + 0.05 && s.y + s.h > fy) fy = s.y + s.h;
           L.cone.material.uniforms.floorY.value = fy;
+          // huzme ekseninde ilk çarptığı katı (duvar/kutu): koni orada biter
+          L.cone.material.uniforms.hitLen.value = this.rayHit(L.x, L.y, Math.cos(L.dir), Math.sin(L.dir), L.range, s => s !== L.ignoreSolid);
         }
       }
       if (L.sprite) { L.sprite.position.set(L.x, L.y, L.z + 0.05); L.sprite.material.opacity = L.level; }
@@ -307,9 +368,9 @@ export class World {
     const spots = this.lights.filter(l => !l.point && l.level > 0.02).sort((a, b) => Math.abs(a.x - cx) - Math.abs(b.x - cx));
     for (let i = 0; i < SPOT_POOL; i++) {
       const s = this.spots[i], L = spots[i];
-      if (!L) { s.intensity = 0; continue; }
+      if (!L) { s.intensity = 0; s.distance = 0.05; s.position.set(cx, -500, 0); s.target.position.set(cx, -501, 0); continue; } // boşta: gölge geçişi neredeyse bedava
       s.position.set(L.x, L.y, L.z); s.target.position.set(L.x + Math.cos(L.dir) * 4, L.y + Math.sin(L.dir) * 4, L.z - 0.2);
-      s.color.copy(L.color); s.intensity = L.intensity * L.level; s.angle = Math.min(1.2, L.angle * 1.15); s.distance = L.range * 1.4;
+      s.color.copy(L.color); s.intensity = L.intensity * L.level * (s.map ? 1.35 : 1); s.angle = Math.min(1.2, L.angle * (s.map ? 1.3 : 1.15)); s.distance = L.range * 1.4;
     }
     const pts = this.lights.filter(l => l.point && l.level > 0.02).sort((a, b) => Math.abs(a.x - cx) - Math.abs(b.x - cx));
     for (let i = 0; i < POINT_POOL; i++) {

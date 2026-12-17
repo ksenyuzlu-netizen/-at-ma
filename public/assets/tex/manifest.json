@@ -1,0 +1,90 @@
+{
+"brick": {
+"src": "red_brick_03",
+"avg": [
+0.1483,
+0.092,
+0.0753
+]
+},
+"concrete": {
+"src": "dirty_concrete",
+"avg": [
+0.2512,
+0.2296,
+0.1895
+]
+},
+"metal": {
+"src": "rusty_metal_sheet",
+"avg": [
+0.1853,
+0.1565,
+0.0916
+]
+},
+"wood": {
+"src": "weathered_planks",
+"avg": [
+0.0804,
+0.0571,
+0.0434
+]
+},
+"crate": {
+"src": "old_planks_02",
+"avg": [
+0.122,
+0.0908,
+0.0631
+]
+},
+"plaster": {
+"src": "grey_plaster",
+"avg": [
+0.2641,
+0.241,
+0.1786
+]
+},
+"dirt": {
+"src": "forest_ground_04",
+"avg": [
+0.1456,
+0.1025,
+0.0579
+]
+},
+"forest": {
+"src": "mud_forest",
+"avg": [
+0.0372,
+0.0188,
+0.0065
+]
+},
+"bark": {
+"src": "bark_brown_02",
+"avg": [
+0.1191,
+0.0972,
+0.0573
+]
+},
+"roof": {
+"src": "roof_slates_02",
+"avg": [
+0.283,
+0.2411,
+0.1823
+]
+},
+"snow": {
+"src": "snow_02",
+"avg": [
+0.3783,
+0.3779,
+0.388
+]
+}
+}

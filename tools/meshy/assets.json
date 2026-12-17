@@ -39,7 +39,9 @@
       "id": "searchlight",
       "kind": "t3d",
       "prompt": "Old industrial carbon-arc searchlight on a heavy iron tripod stand, large round lamp drum with a thick glass lens and cooling fins, crank handle on the side, single object, no text.",
-      "polycount": 5000
+      "polycount": 5000,
+      "refine": true,
+      "texture_prompt": "Old industrial carbon-arc searchlight on a heavy iron tripod stand, large round lamp drum with a thick glass lens and cooling fins, crank handle on the side. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "sister",
@@ -138,25 +140,33 @@
       "id": "table",
       "kind": "t3d",
       "prompt": "Small old rustic wooden kitchen table with four slightly worn legs, single object, no items on it.",
-      "polycount": 2500
+      "polycount": 2500,
+      "refine": true,
+      "texture_prompt": "Small old rustic wooden kitchen table with four slightly worn legs. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "chair",
       "kind": "t3d",
       "prompt": "Simple old wooden kitchen chair with a spindle back, single object.",
-      "polycount": 2000
+      "polycount": 2000,
+      "refine": true,
+      "texture_prompt": "Simple old wooden kitchen chair with a spindle back. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "bed",
       "kind": "t3d",
       "prompt": "Small child's iron frame bed with a thin mattress, rumpled blanket and one pillow, single object.",
-      "polycount": 4000
+      "polycount": 4000,
+      "refine": true,
+      "texture_prompt": "Small child's iron frame bed with a thin mattress, rumpled blanket and one pillow. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "cupboard",
       "kind": "t3d",
       "prompt": "Tall narrow old wooden kitchen cupboard with two glass doors, single object, empty.",
-      "polycount": 2500
+      "polycount": 2500,
+      "refine": true,
+      "texture_prompt": "Tall narrow old wooden kitchen cupboard with two glass doors. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "truck",
@@ -170,61 +180,81 @@
       "id": "deadtree",
       "kind": "t3d",
       "prompt": "Tall dead leafless tree with twisted crooked branches, thin trunk, single tree, no ground.",
-      "polycount": 5000
+      "polycount": 5000,
+      "refine": true,
+      "texture_prompt": "Tall dead leafless tree with twisted crooked branches, thin trunk, single tree, no ground. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "deadtree2",
       "kind": "t3d",
       "prompt": "Wide gnarled dead oak tree, leafless, many bare branches spreading sideways, single tree, no ground.",
-      "polycount": 6000
+      "polycount": 6000,
+      "refine": true,
+      "texture_prompt": "Wide gnarled dead oak tree, leafless, many bare branches spreading sideways, single tree, no ground. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "stump",
       "kind": "t3d",
       "prompt": "Rotten broken tree stump with roots, single object.",
-      "polycount": 2000
+      "polycount": 2000,
+      "refine": true,
+      "texture_prompt": "Rotten broken tree stump with roots. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "fence",
       "kind": "t3d",
       "prompt": "Section of old leaning wooden picket fence with barbed wire on top, 3 meters long, single object.",
-      "polycount": 2500
+      "polycount": 2500,
+      "refine": true,
+      "texture_prompt": "Section of old leaning wooden picket fence with barbed wire on top, 3 meters long. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "rock",
       "kind": "t3d",
       "prompt": "Large mossy granite boulder, single object.",
-      "polycount": 1500
+      "polycount": 1500,
+      "refine": true,
+      "texture_prompt": "Large mossy granite boulder. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "house",
       "kind": "t3d",
       "prompt": "Narrow three-storey European terraced townhouse facade, dark brick, tall narrow windows with shutters, small door with steps, slate roof with chimney, single building, no text.",
-      "polycount": 7000
+      "polycount": 7000,
+      "refine": true,
+      "texture_prompt": "Narrow three-storey European terraced townhouse facade, dark brick, tall narrow windows with shutters, small door with steps, slate roof with chimney, single building, no text. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "house2",
       "kind": "t3d",
       "prompt": "Narrow two-storey old plaster townhouse with a peeling facade, bay window, wooden door, steep roof with chimney, single building, no text.",
-      "polycount": 7000
+      "polycount": 7000,
+      "refine": true,
+      "texture_prompt": "Narrow two-storey old plaster townhouse with a peeling facade, bay window, wooden door, steep roof with chimney, single building, no text. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "streetlamp",
       "kind": "t3d",
       "prompt": "Tall old cast-iron street lamp post with a single glass lantern head, single object.",
-      "polycount": 2000
+      "polycount": 2000,
+      "refine": true,
+      "texture_prompt": "Tall old cast-iron street lamp post with a single glass lantern head. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "kiosk",
       "kind": "t3d",
       "prompt": "Round advertising column with a small domed metal cap, blank poster surfaces, single object, no text.",
-      "polycount": 2500
+      "polycount": 2500,
+      "refine": true,
+      "texture_prompt": "Round advertising column with a small domed metal cap, blank poster surfaces. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "conveyor",
       "kind": "t3d",
       "prompt": "Industrial conveyor belt segment with steel frame, rubber belt and rollers, 3 meters long, single object, empty.",
-      "polycount": 4000
+      "polycount": 4000,
+      "refine": true,
+      "texture_prompt": "Industrial conveyor belt segment with steel frame, rubber belt and rollers, 3 meters long. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "stitcher",
@@ -238,19 +268,25 @@
       "id": "pipes",
       "kind": "t3d",
       "prompt": "Cluster of thick industrial pipes with valves and pressure gauges, bending around, single object.",
-      "polycount": 4000
+      "polycount": 4000,
+      "refine": true,
+      "texture_prompt": "Cluster of thick industrial pipes with valves and pressure gauges, bending around. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "gate",
       "kind": "t3d",
       "prompt": "Massive riveted iron factory gate with two doors, set in a concrete frame, single object, no text.",
-      "polycount": 4000
+      "polycount": 4000,
+      "refine": true,
+      "texture_prompt": "Massive riveted iron factory gate with two doors, set in a concrete frame. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "lever",
       "kind": "t3d",
       "prompt": "Large industrial wall-mounted lever switch on an iron panel with a red knob handle, single object.",
-      "polycount": 1500
+      "polycount": 1500,
+      "refine": true,
+      "texture_prompt": "Large industrial wall-mounted lever switch on an iron panel with a red knob handle. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "crate",
@@ -276,13 +312,17 @@
       "id": "hook",
       "kind": "t3d",
       "prompt": "Heavy iron crane hook hanging from a chain, single object.",
-      "polycount": 1500
+      "polycount": 1500,
+      "refine": true,
+      "texture_prompt": "Heavy iron crane hook hanging from a chain. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "cabinet",
       "kind": "t3d",
       "prompt": "Tall metal archive filing cabinet with many small drawers, single object.",
-      "polycount": 2000
+      "polycount": 2000,
+      "refine": true,
+      "texture_prompt": "Tall metal archive filing cabinet with many small drawers. Photorealistic weathered materials: real wood grain, chipped paint, rust, grime, dust, soot stains. Muted desaturated colors, cold overcast light, no bright colors, no text."
     },
     {
       "id": "photo",

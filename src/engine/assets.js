@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
+import { pbrJobs, loadPBR } from './pbr.js';
 
 const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
@@ -53,7 +54,7 @@ function stripRootMotion(clip, keepY = true) {
 }
 
 export async function loadAll(onProgress) {
-  const jobs = [...MODELS.map(n => ['m', n]), ...IMAGES.map(n => ['i', n])];
+  const jobs = [...MODELS.map(n => ['m', n]), ...IMAGES.map(n => ['i', n]), ...pbrJobs().map(n => ['p', n])];
   let done = 0;
   const tick = () => onProgress && onProgress(++done / jobs.length);
   await Promise.all(jobs.map(async ([k, n]) => {
@@ -84,6 +85,8 @@ export async function loadAll(onProgress) {
         // modelin taban/yükseklik bilgisi
         const box = new THREE.Box3().setFromObject(g.scene);
         store.set(n, { scene: g.scene, clips: g.animations, box, skinned: g.animations.length > 0 });
+      } else if (k === 'p') {
+        await loadPBR(n);
       } else {
         const t = await texLoader.loadAsync(BASE + 'img/' + n + '.jpg');
         t.colorSpace = THREE.SRGBColorSpace;

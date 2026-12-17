@@ -6,7 +6,8 @@ import { BreathRig } from './breathing.js';
 import { moveBody, boxFree, bodyBox, overlap } from '../engine/physics.js';
 
 const WALK = 1.7, RUN = 3.7, CROUCH = 1.1, CRAWL = 0.9, PUSH = 1.25;
-const GRAV = 19, JUMP_V = 6.1, MAX_FALL = 16;
+// yükselirken daha hafif, düşerken daha ağır yerçekimi: zıplama "ağırlıklı" ve gerçekçi hissettirir (tepe ≈ 1 m, uçuş süresi aynı)
+const GRAV = 19, GRAV_UP = 17, GRAV_DN = 23.5, JUMP_V = 5.8, MAX_FALL = 16;
 const H_STAND = 1.22, H_CROUCH = 0.88, H_CRAWL = 0.55;
 const HANG_DX = 0.19, HANG_DY = 1.36, CLIMB_T = 0.85, PUSH_GAP = 0.03;
 
@@ -126,14 +127,15 @@ export class Boy extends Actor {
       this.vy = JUMP_V * (this.crouched ? 0.85 : 1); this.onGround = false; this.coyote = 0; this.jumpBuf = 0;
       this.crouched = false; this.h = H_STAND;
       this.play('jump', { loop: false, fade: 0.08, timeScale: 1.25, startAt: 0.12 });
+      this._dipV = -0.9; // ayaklar yerden itilirken gövde kısa bir an çöker-açılır
       w.audio.sfx('cloth', { x: this.x, y: this.y, gain: 0.5 });
       this.exert = Math.min(1, this.exert + 0.15);
     }
-    if (!inp.jumpHeld && !this.vaulting && this.vy > 2) this.vy -= GRAV * 0.8 * dt; // değişken zıplama yüksekliği
+    if (!inp.jumpHeld && !this.vaulting && this.vy > 2) this.vy -= GRAV_UP * 0.8 * dt; // değişken zıplama yüksekliği
 
     // ---- Yerçekimi + hareket ----
     const wasGround = this.onGround;
-    this.vy = Math.max(-MAX_FALL, this.vy - GRAV * dt);
+    this.vy = Math.max(-MAX_FALL, this.vy - (this.vy > 0 ? GRAV_UP : GRAV_DN) * dt);
     let dx = this.vx * dt;
     let rx;
     const pulling = this.pushing && Math.sign(dx) === -Math.sign(this.pushing.x - this.x) && dx !== 0;
@@ -164,7 +166,7 @@ export class Boy extends Actor {
       const sd = rx.hitX, dh = sd.top - this.y, side = sd.x >= this.x ? 1 : -1;
       const room = { x: side > 0 ? sd.x + 0.02 : sd.right - this.w - 0.02, y: sd.top + 0.02, w: this.w, h: H_CROUCH };
       if (dh >= 0.36 && dh <= 0.75 && Math.sign(ax) === side && boxFree(room, this.solids)) {
-        this.vy = Math.sqrt(2 * GRAV * (dh + 0.22)); this.onGround = false; this.vaulting = true; this.coyote = 0;
+        this.vy = Math.sqrt(2 * GRAV_UP * (dh + 0.22)); this.onGround = false; this.vaulting = true; this.coyote = 0;
         this.vx = side * Math.max(Math.abs(this.vx), 2.4);
         this.play('jump', { loop: false, fade: 0.06, timeScale: 1.6, startAt: 0.15 });
         w.audio.sfx('cloth', { x: this.x, y: this.y, gain: 0.5 });
@@ -189,7 +191,7 @@ export class Boy extends Actor {
 
     // ---- Kenara tutunma ----
     if (!this.onGround && !this.pushing && this.vy < 3) {
-      const wall = rx.hitX || this._wallAhead();
+      const wall = rx.hitX || this._wallAhead(Math.abs(ax) > 0.2 && Math.sign(ax) === this.facing ? 0.22 : 0.06);
       if (wall && wall.climb && Math.abs(ax) > 0.2 || (wall && wall.climb && this.vy < 0)) this._tryGrab(wall);
     }
 
@@ -215,8 +217,29 @@ export class Boy extends Actor {
     if (this.scarf) { const t = w.time; for (const [i, tl] of this.scarf.userData.tails.entries()) tl.rotation.x = 0.4 + Math.sin(t * 3 + i) * 0.1 + Math.min(0.9, Math.abs(this.vx) * 0.25); }
   }
 
-  _wallAhead() {
-    const box = bodyBox(this); box.x += this.facing * 0.06;
+  // Görsel ağırlık: iniş/kalkışta yaylanma, havada ve koşarken öne eğilme (fiziği değiştirmez)
+  _sync(dt) {
+    super._sync(dt);
+    // kritik sönümlü yay: _dip (m) -> 0
+    this._dip = this._dip || 0; this._dipV = this._dipV || 0;
+    const kS = 260, kD = 2 * Math.sqrt(kS) * 0.8;
+    this._dipV += (-kS * this._dip - kD * this._dipV) * dt; this._dip += this._dipV * dt;
+    this._dip = Math.max(-0.16, Math.min(0.05, this._dip));
+    const free = !this.hang && !this.pushing && !this.onLadder && !this.crawling && !this.script;
+    // ayaklar yerde kalsın: kökten (ayak hizası) hafif dikey sıkışma — dizler esniyor gibi okunur
+    const sq = free ? this._dip * 0.38 : 0;
+    this.holder.scale.set(1 - sq * 0.35, 1 + sq, 1 - sq * 0.35);
+    let lean = 0;
+    if (free) {
+      const v = Math.max(-1, Math.min(1, this.vx / RUN)) * this.facing;
+      lean = this.onGround ? (Math.abs(this.vx) > 2.6 ? 0.07 * v : 0) : 0.1 * v + Math.max(-0.06, Math.min(0.05, -this.vy * 0.012));
+    }
+    this._lean = (this._lean || 0) + (lean - (this._lean || 0)) * Math.min(1, dt * 8);
+    this.holder.rotation.order = 'YXZ'; this.holder.rotation.x = this._lean;
+  }
+
+  _wallAhead(reach = 0.06) {
+    const box = bodyBox(this); box.x += this.facing * reach;
     for (const s of this.solids) if (s.enabled && !s.oneWay && overlap(box, s)) return s;
     return null;
   }
@@ -331,7 +354,10 @@ export class Boy extends Actor {
     const surf = w.surfaceAt(this.x, this.y, this.ground);
     if (fall > 7.5) { this.kill('fall', true); return; }
     w.audio.land(surf, this.x, this.y, Math.min(1, 0.3 + fall / 4));
+    // iniş: dizler düşüş yüksekliğiyle orantılı esner (yay gibi), sert inişte diz çöker
+    this._dipV = -Math.min(2.6, 0.5 + fall * 0.9);
     if (fall > 2.5) { w.camera.shake(0.12 * fall, 0.25); this.play('kneel', { loop: false, fade: 0.05, timeScale: 2.5 }); this._landLock = 0.35; w.audio.sfx('gasp', { x: this.x, y: this.y, gain: 0.6 }); }
+    else if (fall > 1.0 && Math.abs(this.vx) < 1.2) { this.play('crouch', { timeScale: 0.0001, fade: 0.05 }); this._landLock = 0.12; w.camera.shake(0.04 * fall, 0.12); }
     if (surf === 'water') w.audio.sfx('splash', { x: this.x, y: this.y, gain: Math.min(1, 0.4 + fall / 3) });
     this.fallStart = this.y;
   }
@@ -343,9 +369,12 @@ export class Boy extends Actor {
     if (this._actLock > 0) { this._actLock -= dt; if (sp < 0.3 && this.onGround) return; this._actLock = 0; }
     if (!this.onGround) {
       const cur = this.anim.currentName;
-      if (this.vy < -3 && this.airTime > 0.3) this.play('fall', { fade: 0.3, timeScale: 1.2 });
-      // kenardan yürüyerek düşünce havada koşmaya devam etmesin (kısa düşüş)
-      else if (cur !== 'jump' && cur !== 'fall' && this.airTime > 0.16 && this.vy < -1.5) this.play('fall', { fade: 0.15, timeScale: 1.2 });
+      // 'fall' klibi öne dalan bir poz: yalnızca gerçek (yüksek) düşüşte. Normal zıplamada zıplama klibi sonunda kalır,
+      // inişte çocuk öne kapaklanmış gibi görünmez
+      const drop = this.fallStart - this.y;
+      if (this.vy < -3 && (drop > 1.6 || this.airTime > 0.95)) this.play('fall', { fade: 0.35, timeScale: 1.2 });
+      // kenardan yürüyerek düşünce havada koşmaya devam etmesin: kısa düşüşte zıplama klibinin iniş kısmı
+      else if (cur !== 'jump' && cur !== 'fall' && this.airTime > 0.16 && this.vy < -1.5) this.play('jump', { loop: false, fade: 0.15, timeScale: 0.7, startAt: 0.5 });
       return;
     }
     if (this.pushing) {

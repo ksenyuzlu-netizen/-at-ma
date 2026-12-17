@@ -14,23 +14,26 @@ export const shared = { time: { value: 0 } };
 // ---- Hacimsel ışık konisi ----
 export function makeLightCone({ length = 8, angle = 0.35, color = 0xdfe8ff, intensity = 0.35, segments = 24 } = {}) {
   const r = Math.tan(angle) * length;
-  const g = new THREE.ConeGeometry(r, length, segments, 8, true);
+  // kesik koni: huzme noktadan değil fenerin camından (≈5 cm) başlar
+  const g = new THREE.CylinderGeometry(0.045, r, length, segments, 10, true);
   g.translate(0, -length / 2, 0);
   g.rotateX(-Math.PI / 2); // uç orijinde, +z yönüne açılır → lookAt (+z hedefe bakar) ile yönlendirilir
   const m = new THREE.ShaderMaterial({
-    uniforms: { color: { value: new THREE.Color(color) }, intensity: { value: intensity }, len: { value: length }, time: shared.time, flicker: { value: 0 }, floorY: { value: -1e4 } },
+    uniforms: { color: { value: new THREE.Color(color) }, intensity: { value: intensity }, len: { value: length }, time: shared.time, flicker: { value: 0 }, floorY: { value: -1e4 }, hitLen: { value: 1e4 } },
     vertexShader: `varying vec3 vPos; varying vec3 vN; varying vec3 vView; varying vec3 vWorld;
       void main(){ vPos = position; vec4 w = modelMatrix * vec4(position,1.0); vWorld = w.xyz;
         vN = normalize(mat3(modelMatrix) * normal); vView = normalize(cameraPosition - w.xyz);
         gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform vec3 color; uniform float intensity, len, time, flicker, floorY; varying vec3 vPos; varying vec3 vN; varying vec3 vView; varying vec3 vWorld;
+    fragmentShader: `uniform vec3 color; uniform float intensity, len, time, flicker, floorY, hitLen; varying vec3 vPos; varying vec3 vN; varying vec3 vView; varying vec3 vWorld;
       ${NOISE_GLSL}
       void main(){ float d = clamp(length(vPos) / len, 0.0, 1.0);
         float rim = abs(dot(normalize(vN), vView)); rim = pow(rim, 1.6);
         float n = n3(vWorld * 1.4 + vec3(time * 0.25, time * 0.1, 0.0)) * 0.6 + 0.4;
         float fl = 1.0 - flicker * (0.5 + 0.5 * sin(time * 37.0) * sin(time * 13.0));
         float a = (1.0 - d) * (1.0 - d) * rim * n * intensity * fl * smoothstep(0.0, 0.35, 1.0 - abs(dot(normalize(vN), vView)) + 0.25);
-        a *= smoothstep(0.0, 0.04, d);
+        a *= smoothstep(0.0, 0.015, d);
+        a *= 1.0 + 1.6 * exp(-length(vPos) * 2.2); // cama yakın huzme daha yoğun: ışığın kaynağı belli olsun
+        a *= 1.0 - smoothstep(hitLen - 0.2, hitLen + 0.25, vPos.z); // duvara çarptığı yerde biter, duvarın ardına geçmez
         a *= smoothstep(floorY - 0.05, floorY + 0.75, vWorld.y); // zemine değdiği yerde cetvel gibi kesilmesin: yere yaklaşınca yumuşakça sön
         gl_FragColor = vec4(color * a, 1.0); }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
@@ -39,6 +42,25 @@ export function makeLightCone({ length = 8, angle = 0.35, color = 0xdfe8ff, inte
   mesh.renderOrder = 10;
   mesh.frustumCulled = false;
   return mesh;
+}
+
+// ---- El feneri ışık deseni (spot ışığı haritası): parlak merkez, reflektör halkası, yumuşak kenar ----
+let _cookie = null;
+export function flashlightCookie() {
+  if (_cookie) return _cookie;
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+  const img = g.createImageData(S, S), d = img.data;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    const dx = (x + 0.5) / S * 2 - 1, dy = (y + 0.5) / S * 2 - 1, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+    let v = 0.42 * Math.exp(-r * r / 0.05) + 0.55 * (1 - smooth(0.55, 0.98, r)) + 0.16 * Math.exp(-((r - 0.62) ** 2) / 0.003) - 0.1 * Math.exp(-((r - 0.38) ** 2) / 0.004);
+    v *= 1 + 0.05 * Math.sin(a * 9 + r * 14) + 0.04 * Math.sin(a * 23 - r * 31); // reflektör kusurları
+    v = Math.max(0, Math.min(1, v));
+    const i = (y * S + x) * 4; d[i] = d[i + 1] = d[i + 2] = Math.round(v * 255); d[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  _cookie = new THREE.CanvasTexture(c); _cookie.colorSpace = THREE.SRGBColorSpace;
+  return _cookie;
+  function smooth(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 }
 
 // ---- Pencere ışık huzmesi (düzlem, eğik) ----

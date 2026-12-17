@@ -1,6 +1,7 @@
 // GİRİŞ — Ev. Mum ışığında gölge oyunu; lambalı kamyon; kâğıttaki fotoğraf (çocuğun!);
 // kardeş araya girer, gölgesi kavanoza çekilir; çocuk atkıyı alır ve tepedeki fabrikaya bakar.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Hunter } from '../entities/creatures.js';
 import { Jar } from '../entities/objects.js';
 import { makeShaft } from '../engine/fx.js';
@@ -189,7 +190,8 @@ async function intro(w, game) {
   }, { letterbox: true });
   // oyuncuya kontrol; gölge oyunu ya da zaman aşımı → kamyon
   const t0 = w.time;
-  when(w, () => !f.truck && (f.puppetDone || w.time - t0 > 28 || w.boy.x > 5.5), () => { f.truck = true; after(w, 1.5, () => truckArrives(w, game)); });
+  // çocuk pencereye/kapıya yürürse sahne hemen başlar (gecikme olursa yürümeye devam edip geri çekiliyordu)
+  when(w, () => !f.truck && (f.puppetDone || w.time - t0 > 28 || w.boy.x > 3.4), () => { f.truck = true; const near = w.boy.x > 3.4; if (near) w.boy.vx = 0; after(w, near ? 0.05 : 1.5, () => truckArrives(w, game)); });
 }
 
 // ---------------- Kamyon, avcılar, kavanoz ----------------
@@ -200,7 +202,8 @@ async function truckArrives(w, game) {
   await game.director.run(async c => {
     c.audio.music?.('none', { fade: 3 });
     const b = w.boy; b.yawOffset = 0; b.controlled = true;
-    if (b.x > 1.2 || b.x < -3) b.walkTo(b.x > 1.2 ? 0.9 : -2.2, { speed: 1.6 });
+    // çocuk olduğu yerde durur; geri yürütülmez (yalnızca kadrajın çok solundaysa pencereye doğru yaklaşır)
+    b.vx = 0; if (b.x < -3) b.walkTo(-2.2, { speed: 1.6 });
     // motor sesi yaklaşır, far ışığı pencereden süzülür
     const head = f.head;
     const sweep = { k: 0 };
@@ -215,7 +218,7 @@ async function truckArrives(w, game) {
     sister.play('wake', { loop: false, clamp: true, fade: 0.3 });
     f.bird.visible = false;
     await c.wait(1.6);
-    sister.face(1); sister.walkTo(3.9, { speed: 1.0 });
+    sister.face(1); sister.walkTo(Math.max(3.9, w.boy.x + 0.8), { speed: 1.0 }); // pencereye gider ve orada kalır
     w.boy.face(1);
     await c.wait(2.0);
     c.sfx('brake', { x: 4.6, y: 0, gain: 0.8 });
@@ -226,7 +229,8 @@ async function truckArrives(w, game) {
     c.audio.footstep('dirt', 10, 0, 0.9); await c.wait(0.5); c.audio.footstep('dirt', 10.4, 0, 0.9); await c.wait(0.5); c.audio.footstep('wood', 9.6, 0, 0.9);
     // sessizlik... sonra kapı
     c.audio.silence?.(2.2);
-    sister.face(1); sister.walkTo(2.4, { speed: 0.8 });
+    // korkudan yarım adım geri (pencereden uzaklaşıp geri yürümez)
+    sister.play('idle', { fade: 0.4 });
     await c.wait(1.8);
     c.camTo({ x: 6.8, y: 1.3, dist: 6.5, height: 0.3, k: 1.4, fov: 32 });
     f.openDoor(false); c.sfx('door_bang', { x: 9, y: 1 }); c.shake(0.25, 0.4);
@@ -248,19 +252,31 @@ async function truckArrives(w, game) {
     paper.material.emissive = new THREE.Color(0x222018);
     const backing = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.39), new THREE.MeshStandardMaterial({ color: 0xcfc6b0, roughness: 1 }));
     backing.position.z = -0.003; paper.add(backing);
+    // kâğıt avucun ÖNÜNDE: parmaklar arkasında kalır, eldivenli başparmak sağ alt köşeyi önden bastırır (gerçek tutuş)
+    const gloveM = new THREE.MeshStandardMaterial({ color: 0x24232b, roughness: 0.75 });
+    const thumb = new THREE.Group();
+    const th1 = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.03, 4, 8), gloveM); th1.rotation.z = 0.85; thumb.add(th1);
+    const th2 = new THREE.Mesh(new THREE.CapsuleGeometry(0.019, 0.03, 4, 8), gloveM); th2.position.set(0.032, -0.03, -0.006); th2.rotation.z = 0.4; thumb.add(th2);
+    thumb.position.set(0.13, -0.122, 0.014); paper.add(thumb);
+    // kâğıdın arkasından taşan iki parmak ucu (köşeyi arkadan kavrar)
+    // avuç kâğıdın kenarında, parmaklar kenarı arkadan sarar; başparmak kökü kenarın üstünden öne döner
+    const palm = new THREE.Mesh(new RoundedBoxGeometry(0.075, 0.105, 0.045, 3, 0.018), gloveM); palm.position.set(0.2, -0.105, -0.018); palm.rotation.z = -0.15; paper.add(palm);
+    for (const [fx, fy] of [[0.165, -0.06], [0.16, -0.092], [0.158, -0.122]]) { const fm = new THREE.Mesh(new THREE.CapsuleGeometry(0.0165, 0.04, 4, 8), gloveM); fm.rotation.z = Math.PI / 2 - 0.12; fm.position.set(fx, fy, -0.016); paper.add(fm); }
+    const root = new THREE.Mesh(new THREE.CapsuleGeometry(0.019, 0.03, 4, 8), gloveM); root.rotation.x = Math.PI / 2; root.position.set(0.172, -0.138, 0.0); paper.add(root);
     const hold = new THREE.Vector3();
     const holdFn = () => {
       h1.reachHand('Right', h1.x - 0.4, 1.28, 0.34, 1);
       h1.handPos('Right', hold);
-      // parmaklar kâğıdın sağ alt köşesini önden kavrar (yüzü kapatmasın)
-      paper.position.set(hold.x - 0.1, hold.y + 0.19, hold.z - 0.02);
-      paper.rotation.z = -0.05;
+      paper.position.set(hold.x - 0.15, hold.y + 0.1, hold.z + 0.085);
+      paper.rotation.set(0.04, 0.12, -0.06);
+      // açık eldiven kâğıdın önüne taşmasın: el kapanmış gibi küçülür, tutuşu başparmak + parmak uçları anlatır
+      const hb = h1.bone('RightHand'); if (hb) { hb.scale.setScalar(0.6); hb.updateMatrixWorld(true); }
     };
     w.updaters.push(holdFn); holdFn();
     c.sfx('paper', { x: h1.x, y: 1.3 });
     c.camTo({ x: paper.position.x + 0.04, y: paper.position.y - 0.02, z: paper.position.z, dist: 1.2, height: 0.02, k: 2.6, fov: 30 });
     await c.wait(2.8);
-    { const i = w.updaters.indexOf(holdFn); if (i >= 0) w.updaters.splice(i, 1); }
+    { const i = w.updaters.indexOf(holdFn); if (i >= 0) w.updaters.splice(i, 1); h1.bone('RightHand')?.scale.setScalar(1); }
     paper.parent?.remove(paper);
     c.camTo({ x: 4.0, y: 1.2, dist: 7.0, height: 0.3, k: 2.2, fov: 32 });
     // fener çocuğa döner
@@ -271,7 +287,8 @@ async function truckArrives(w, game) {
     boy.fear = 1; c.audio.breath?.('fear');
     await c.wait(1.2);
     // kardeş araya girer
-    sister.walkTo(Math.min(h1.x - 1.4, boy.x + 1.0), { speed: 3.2, anim: 'run' });
+    // kardeş avcıya doğru öne çıkar, çocuğun önüne geçer (geri koşmaz)
+    sister.walkTo(Math.max(boy.x + 0.9, Math.min(sister.x + 0.6, h1.x - 1.4)), { speed: 2.2, anim: 'run' });
     await c.wait(0.25);
     c.sfx('cloth', { x: sister.x, y: 0.8 });
     await c.until(() => !sister.script, 3);
@@ -340,11 +357,14 @@ async function truckArrives(w, game) {
 async function takeScarf(w, game) {
   const f = w.flags, boy = w.boy, sister = f.sister;
   await game.director.run(async c => {
-    boy.vx = 0; boy.face(-1);
+    // geri dönmez: kapıya doğru dururken omzunun üstünden kardeşine bakar
+    boy.vx = 0; boy.face(1); boy.play('idle', { fade: 0.3 });
+    c.tween(boy, 'yawOffset', -1.15, 0.7);
     c.camTo({ x: sister.x + 1.2, y: 0.8, dist: 5.2, height: 0.3, k: 0.8, fov: 30 });
     boy.fear = Math.max(boy.fear, 0.5); c.audio.breath?.('fear');
-    await c.wait(2.4);
-    boy.face(1);
+    await c.wait(2.0);
+    c.tween(boy, 'yawOffset', 0, 0.6);
+    await c.wait(0.5);
     await boy.walkTo(7.45, { speed: 1.0 });
     c.camTo({ x: 7.6, y: 1.45, dist: 3.4, height: 0.15, k: 1.0, fov: 30 });
     boy.yawOffset = Math.PI - Math.PI / 2;

@@ -4,6 +4,7 @@
 // zemin kutu değil, yaprak, çakıl ve otla kaplı bir orman tabanıdır.
 import * as THREE from 'three';
 import { makeTexture } from '../engine/textures.js';
+import { pbrTex, pbrTint } from '../engine/pbr.js';
 import { shared } from '../engine/fx.js';
 import { rng } from './kit.js';
 
@@ -143,8 +144,11 @@ export class Terrain {
       col[v * 3] = tmp.r * v2; col[v * 3 + 1] = tmp.g * v2; col[v * 3 + 2] = tmp.b * v2;
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    const tex = makeTexture('forest', { color, size: texSize });
-    const m = new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 0.97, metalness: 0 });
+    // gerçek orman toprağı (çakıl, kök, yaprak) — renk/normal/pürüzlülük; yoksa prosedürel doku
+    const P = pbrTex('dirt');
+    const tex = P ? P.d : makeTexture('forest', { color, size: texSize });
+    const m = new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: P ? 1 : 0.97, metalness: 0 });
+    if (P) { m.color.copy(pbrTint('dirt', color, 0.9)); m.normalMap = P.n; m.normalScale.set(1.3, 1.3); m.roughnessMap = P.a; m.aoMap = P.a; m.aoMapIntensity = 0.9; }
     // üç yönlü doku: dik basamak/yamaç yüzlerinde doku uzayıp çizgi çizgi görünmesin
     m.onBeforeCompile = sh => {
       sh.uniforms.triRep = { value: 1 / rep };
@@ -255,9 +259,11 @@ export function stones(w, T, { x0, x1, count = 400, z = [-5, 4], size = [0.04, 0
 // ---------------- Devrik ağaç kütüğü (çarpışma kutusu ayrı verilir) ----------------
 export function log(w, x, y, { r = 0.38, len = 3.2, z = -0.4, rotY = 0.12, color = '#5a4a3a' } = {}) {
   const g = new THREE.Group();
-  const bark = makeTexture('bark', { color });
-  const bt = bark.clone(); bt.needsUpdate = true; bt.repeat.set(2, len / 1.2);
-  const bm = new THREE.MeshStandardMaterial({ map: bt, roughness: 0.95 });
+  const PB = pbrTex('bark');
+  const bark = PB ? PB.d : makeTexture('bark', { color });
+  const rp = t => { const c = t.clone(); c.needsUpdate = true; c.repeat.set(2, len / 1.2); return c; };
+  const bm = new THREE.MeshStandardMaterial({ map: rp(bark), roughness: PB ? 1 : 0.95 });
+  if (PB) { bm.color.copy(pbrTint('bark', color, 0.8)); bm.normalMap = rp(PB.n); bm.normalScale.set(1.4, 1.4); bm.roughnessMap = rp(PB.a); }
   const ring = makeTexture('hayend', { color: '#6b5a44' });
   const em = new THREE.MeshStandardMaterial({ map: ring, roughness: 0.9, color: 0xb9a080 });
   const body = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.92, r, len, 14, 1, true), bm);

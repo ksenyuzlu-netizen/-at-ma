@@ -81,8 +81,11 @@ export class Input {
     surface.addEventListener('pointermove', e => {
       if (e.pointerId !== t.stickId) return;
       t.x = e.clientX; t.y = e.clientY;
-      const dx = Math.max(-48, Math.min(48, t.x - t.ox)), dy = Math.max(-48, Math.min(48, t.y - t.oy));
-      stick.firstChild.style.transform = `translate(${dx}px,${dy}px)`;
+      // merkez parmağı takip eder: parmak 48 px'ten öteye kayınca merkez de sürüklenir, böylece geri dönmek
+      // için baştan sona kaydırmak gerekmez (yön değişimi anında)
+      const R = 48; let ddx = t.x - t.ox, ddy = t.y - t.oy; const L = Math.hypot(ddx, ddy);
+      if (L > R) { const k = (L - R) / L; t.ox += ddx * k; t.oy += ddy * k; ddx = t.x - t.ox; ddy = t.y - t.oy; stick.style.left = t.ox + 'px'; stick.style.top = t.oy + 'px'; }
+      stick.firstChild.style.transform = `translate(${ddx}px,${ddy}px)`;
     });
     const end = e => { if (e.pointerId === t.stickId) { t.stickId = null; stick.classList.remove('on'); } };
     surface.addEventListener('pointerup', end); surface.addEventListener('pointercancel', end);
@@ -108,7 +111,8 @@ export class Input {
     if (t.stickId !== null) {
       const dx = (t.x - t.ox) / 48, dy = (t.y - t.oy) / 48;
       const mx = Math.max(-1, Math.min(1, dx));
-      ax = Math.abs(mx) < 0.15 ? 0 : mx;
+      // ölü bölgeden sonra yeniden ölçekle: küçük hareket yavaş yürüme, sona doğru koşu (kademeli, sıçramasız)
+      ax = Math.abs(mx) < 0.12 ? 0 : Math.sign(mx) * Math.min(1, (Math.abs(mx) - 0.12) / 0.8);
       ay = -Math.max(-1, Math.min(1, dy));
       if (Math.abs(ay) < 0.35) ay = 0;
     }

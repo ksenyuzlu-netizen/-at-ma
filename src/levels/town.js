@@ -213,7 +213,8 @@ export const TOWN = {
     w.block(124.2, 0, 8.5, 4.4, { glow: 0x8c98a8, glowI: 1.9, mat: 'concrete', tex: 'brick', color: '#463a34', depth: 4, front: 0.6 });
     w.block(127.6, 4.4, 1.0, 2.85, { glow: 0x8c98a8, glowI: 1.9, mat: 'concrete', tex: 'brick', color: '#3a302b', depth: 1, front: 0.4 }); // baca
     photo(w, 128.1, 7.25, 2); // baca yüksek: parçaya ancak kutuyla ulaşılır
-    w.add(new Crate(130.5, 4.4, { w: 1.0, h: 1.0 }));
+    // kutu bacanın BERİ yanında: baca (2.85 m) tek başına aşılamaz, kutuyu bacaya itip üstüne çık
+    w.add(new Crate(126.0, 4.4, { w: 1.0, h: 1.0 }));
     w.block(134.5, 0, 9, 5.6, { glow: 0x8c98a8, glowI: 1.9, mat: 'concrete', tex: 'brick', color: '#4e4039', depth: 4, front: 0.6 });
     // aşağıda devriye gezen avcı (çatıdan düşersen)
     w.block(146.5, 0, 10, 4.2, { glow: 0x8c98a8, glowI: 1.9, mat: 'concrete', tex: 'brick', color: '#463a34', depth: 4, front: 0.6 });
@@ -228,11 +229,9 @@ export const TOWN = {
       const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
       const halo = new THREE.Mesh(new THREE.PlaneGeometry(90, 34), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, opacity: 0.3 }));
       halo.position.set(140, 10, -70); halo.renderOrder = -5; w.scene.add(halo);
-      const edgeM = new THREE.MeshBasicMaterial({ color: 0x525b66 }), topM = new THREE.MeshBasicMaterial({ color: 0x2b2d31 });
-      for (const [x, top, wd, front] of [[113, 4.0, 9, 0.8], [124.2, 4.4, 8.5, 0.6], [127.6, 7.25, 1.0, 0.4], [134.5, 5.6, 9, 0.6], [146.5, 4.2, 10, 0.6], [160, 2.0, 4, 0.6]]) {
-        w.deco(x + wd / 2, top - 0.025, front + 0.005, wd, 0.05, 0.05, { material: edgeM, castShadow: false });
-        w.deco(x + wd / 2, top + 0.004, front - 1.2, wd - 0.02, 0.01, 2.4, { material: topM, castShadow: false });
-        for (const ex of [x, x + wd]) w.deco(ex, top - 0.6, front + 0.005, 0.04, 1.2, 0.04, { material: edgeM, castShadow: false });
+      // çatı kenarı: çizgi yerine gerçek beton harpuşta (kenardan taşan, yağmurla kararmış taş başlık)
+      for (const [x, top, wd, front, dp] of [[113, 4.0, 9, 0.8, 4], [124.2, 4.4, 8.5, 0.6, 4], [127.6, 7.25, 1.0, 0.4, 1], [134.5, 5.6, 9, 0.6, 4], [146.5, 4.2, 10, 0.6, 4], [160, 2.0, 4, 0.6, 4]]) {
+        w.deco(x + wd / 2, top - 0.085, front - dp / 2 + 0.04, wd + 0.16, 0.18, dp + 0.08, { tex: 'concrete', color: '#5d5a55', glow: 0x8c98a8, glowI: 1.1, bevel: 0.03 });
       }
     }
     // çatı aralarına düşen çocuk 4–5.6 m duvarlar arasında mahsur kalıyordu: bu dar avlular ölümcül düşüş sayılır

@@ -96,6 +96,7 @@ export const FACTORY = {
     // ---------------- D: dikiş makinesi ----------------
     w.prop('stitcher', 96, 0, -3.4, { height: 7.5 });
     w.prop('conveyor', 88, 2.4, -3.2, { height: 0.8 });
+    for (const lx of [86.6, 89.4]) w.deco(lx, 1.2, -3.2, 0.22, 2.4, 0.22, { tex: 'metal', color: '#2c2d2f' }); // bant havada durmasın: ayaklar
     const st = w.light({ x: 96, y: 3.2, z: -1.6, kind: 'soft', point: true, color: 0x6a8cff, intensity: 6, range: 7, glowSize: 0.5, volume: false });
     w.updaters.push((dt, ww) => { st.intensity = 5 + Math.sin(ww.time * 9) * 2 + (Math.random() < 0.04 ? 6 : 0); });
     w.trigger(100.2, -1, 0.5, 6, () => stitcherScene(w, game));
@@ -122,6 +123,10 @@ export const FACTORY = {
     f.fLever = w.add(new Lever(154.9, 3.3, { by: [] }));
     f.sisJar = w.add(new Jar(140, 4.0, -0.9, { ribbon: true, height: 0.5, glow: 0xffa040 }));
     f.sisJar.glowL.intensity = 3; f.sisJar.glowL.range = 2.6;
+    // kavanoz podyumun üstünde havada durmasın: tavandaki raydan tel ile asılı, rayda kayar
+    w.deco(148, 7.0, -0.9, 20, 0.08, 0.1, { tex: 'metal', color: '#232528', castShadow: false });
+    { const wire = new THREE.Mesh(new THREE.BoxGeometry(0.02, 2.5, 0.02), new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.8 }));
+      wire.position.set(0, 0.5 + 1.25, 0); f.sisJar.group.add(wire); }
     hang(143, 8.2, { intensity: 55, range: 9 }); hang(154.5, 8.2, { intensity: 70, range: 9, color: 0xfff0d0 });
     w.trigger(133, -1, 0.5, 8, () => fatherScene(w, game));
     w.trigger(156, -9, 6, 3, () => game.nextLevel());

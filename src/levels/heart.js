@@ -56,6 +56,9 @@ export const HEART = {
     w.deco(80, 6.2, -1.2, 180, 0.08, 0.08, { color: '#2a2e32', castShadow: false });
     f.railJar = w.add(new Jar(cp === 0 ? 4 : 160, 5.4, -1.2, { ribbon: true, height: 0.5, glow: 0xffa040 }));
     f.railJar.glowL.intensity = 2.5; f.railJar.glowL.range = 2.4;
+    // raydaki kavanoz karanlıkta kaybolmasın: yumuşak turuncu hale (yolculuğun amacı hep görünür)
+    { const halo = w.light({ x: f.railJar.x, y: 5.65, z: -1.1, point: true, range: 0.1, kind: 'soft', color: 0xffa040, intensity: 0, volume: false, glowSize: 1.3, burnShadow: false, scareHound: false });
+      w.updaters.push(() => { const j = f.railJar; halo.x = j.x; halo.y = j.y + 0.25; halo.on = j.group.visible; }); }
     if (cp === 0) w.updaters.push((dt) => { const j = f.railJar; if (j.x < w.boy.x + 9) j.x += dt * 1.6; });
     cpTrigger(w, 1, 32);
 
@@ -134,7 +137,7 @@ export const HEART = {
 async function intro(w, game) {
   const boy = w.boy;
   await game.director.run(async c => {
-    c.camTo({ x: 0.5, y: 3.2, dist: 8, height: 1.2, k: 50, fov: 36 });
+    c.camTo({ x: 0.8, y: 2.3, dist: 9.5, height: 0.9, k: 50, fov: 36 }); // düşüş: zemin kadrajda kalsın
     boy.y = 7; boy.vy = -6; boy.onGround = false;
     boy.play('fall');
     await c.until(() => boy.onGround, 3);
@@ -145,7 +148,7 @@ async function intro(w, game) {
     await c.wait(1.6);
     boy.play('idle', { fade: 0.6 });
     // kavanoz rayda, yukarıda uzaklaşıyor
-    c.camTo({ x: 5, y: 4.2, dist: 8, height: 0.2, k: 0.7, fov: 34 });
+    c.camTo({ x: 6.6, y: 3.4, dist: 13, height: 0.3, k: 0.7, fov: 34 }); // çocuk + raydaki kavanoz aynı karede
     await c.wait(1.8);
   }, { letterbox: true });
 }

@@ -5,9 +5,10 @@ import * as THREE from 'three';
 const FS_VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
 const BRIGHT_FRAG = `
-uniform sampler2D tDiffuse; uniform float threshold; varying vec2 vUv;
-void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float l = max(c.r, max(c.g, c.b));
-  float k = smoothstep(threshold, threshold + 0.6, l); gl_FragColor = vec4(c * k, 1.0); }`;
+uniform sampler2D tDiffuse; uniform float threshold; uniform vec2 srcTexel; varying vec2 vUv;
+vec3 bp(vec2 uv){ vec3 c = texture2D(tDiffuse, uv).rgb; float l = max(c.r, max(c.g, c.b)); return c * smoothstep(threshold, threshold + 0.6, l); }
+// çeyrek çözünürlüğe inerken 4 örneğin ortalaması: dokulu yüzeylerde parlama blok blok görünmesin
+void main(){ vec2 o = srcTexel; gl_FragColor = vec4((bp(vUv + vec2(-o.x, -o.y)) + bp(vUv + vec2(o.x, -o.y)) + bp(vUv + vec2(-o.x, o.y)) + bp(vUv + vec2(o.x, o.y))) * 0.25, 1.0); }`;
 
 const BLUR_FRAG = `
 uniform sampler2D tDiffuse; uniform vec2 dir; varying vec2 vUv;
@@ -85,7 +86,7 @@ export class Renderer {
     this._fsGeom.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 2, 0, 0, 2], 2));
     this._fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
     const mk = (frag, uniforms) => { const m = new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: frag, uniforms, depthTest: false, depthWrite: false }); const s = new THREE.Scene(); s.add(new THREE.Mesh(this._fsGeom, m)); s.children[0].frustumCulled = false; return { m, s }; };
-    this.bright = mk(BRIGHT_FRAG, { tDiffuse: { value: null }, threshold: { value: 0.85 } });
+    this.bright = mk(BRIGHT_FRAG, { tDiffuse: { value: null }, threshold: { value: 0.85 }, srcTexel: { value: new THREE.Vector2(1, 1) } });
     this.blur = mk(BLUR_FRAG, { tDiffuse: { value: null }, dir: { value: new THREE.Vector2() } });
     this.comp = mk(COMPOSITE_FRAG, {
       tScene: { value: null }, tBloom: { value: null }, useBloom: { value: 1 }, time: { value: 0 }, res: { value: new THREE.Vector2() },
@@ -156,9 +157,10 @@ export class Renderer {
     const useBloom = this.tier >= 1 && p.bloom > 0.01;
     if (useBloom) {
       this.bright.m.uniforms.tDiffuse.value = this.rtScene.texture;
+      this.bright.m.uniforms.srcTexel.value.set(1 / this.rtScene.width, 1 / this.rtScene.height);
       this.r.setRenderTarget(this.rtA); this.r.render(this.bright.s, this._fsCam);
       const bw = this.rtA.width, bh = this.rtA.height;
-      for (let i = 0; i < (this.tier === 2 ? 2 : 1); i++) {
+      for (let i = 0; i < (this.tier === 2 ? 3 : 2); i++) {
         this.blur.m.uniforms.tDiffuse.value = this.rtA.texture; this.blur.m.uniforms.dir.value.set(1 / bw * (1 + i), 0);
         this.r.setRenderTarget(this.rtB); this.r.render(this.blur.s, this._fsCam);
         this.blur.m.uniforms.tDiffuse.value = this.rtB.texture; this.blur.m.uniforms.dir.value.set(0, 1 / bh * (1 + i));

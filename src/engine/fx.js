@@ -183,7 +183,7 @@ export class Burst {
 // Kenarlar gürültüyle dalgalanır; 'flicker' ışıkta titreme; 'glow' içten parlama rengi.
 export function makeInkMaterial({ color = 0x020203, opacity = 0.92, wobble = 0.03, glow = 0x000000, glowAmt = 0 } = {}) {
   const m = new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: true, fog: true });
-  m.userData.u = { time: shared.time, wobble: { value: wobble }, flicker: { value: 0 }, glow: { value: new THREE.Color(glow) }, glowAmt: { value: glowAmt }, dissolve: { value: 0 } };
+  m.userData.u = { time: shared.time, wobble: { value: wobble }, flicker: { value: 0 }, glow: { value: new THREE.Color(glow) }, glowAmt: { value: glowAmt }, dissolve: { value: 0 }, clipX: { value: new THREE.Vector2(-1e9, 1e9) } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, m.userData.u);
     sh.vertexShader = sh.vertexShader
@@ -195,11 +195,11 @@ export function makeInkMaterial({ color = 0x020203, opacity = 0.92, wobble = 0.0
         vInkP = inkW;
         #include <project_vertex>`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float time, flicker, glowAmt, dissolve; uniform vec3 glow; varying vec3 vInkP; ${NOISE_GLSL}`)
+      .replace('#include <common>', `#include <common>\nuniform float time, flicker, glowAmt, dissolve; uniform vec3 glow; uniform vec2 clipX; varying vec3 vInkP; ${NOISE_GLSL}`)
       .replace('#include <dithering_fragment>', `
         float inkD = n3(vInkP * 6.0 + vec3(time * 0.8, -time * 1.6, 0.0));
         float fl = flicker * step(0.5, fract(sin(floor(time * 24.0) * 91.7) * 43758.5));
-        if (inkD < dissolve || inkD < fl * 0.7) discard;
+        if (inkD < dissolve || inkD < fl * 0.7 || vInkP.x < clipX.x || vInkP.x > clipX.y) discard;
         gl_FragColor.rgb += glow * glowAmt * (0.6 + 0.4 * inkD);
         #include <dithering_fragment>`);
   };

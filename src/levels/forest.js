@@ -62,7 +62,7 @@ export const FOREST = {
     T.ground(125, 147, -0.35, { mat: 'dirt' });
     w.water(124.6, 147.4, -0.12, { depth: 95, front: 8 });
     T.channel(125.3, 146.7, -0.38);
-    w.block(134, 0.38, 7, 3.8, { mat: 'concrete', tex: 'concrete', color: '#4d4f4b', depth: 7, front: 1.6 }); // yol setti (menfez tavanı)
+    w.block(134, 0.38, 7, 3.8, { glow: 0x7d8c9c, glowI: 1.1, mat: 'concrete', tex: 'concrete', color: '#4d4f4b', depth: 7, front: 1.6 }); // yol setti (menfez tavanı)
     w.block(126.5, 4.18, 20, 0.3, { visual: false, mat: 'concrete' });
     // köprü tabliyesi: kamyonun yolu
     w.deco(132, 4.0, -1.6, 44, 0.36, 3.4, { tex: 'concrete', color: '#45474a', rep: [16, 1] });
@@ -96,7 +96,13 @@ export const FOREST = {
     scatter(w, ['stump', 'rock'], -14, 215, { step: 7, z: [-8, -2.5], h: [0.5, 0.9], seed: 14, dark: 0.7, ground: H, sink: 0.1, skip: river });
     for (let x = -10; x < 215; x += 3.2 + Math.sin(x) * 1.3) { if (river(x)) continue; const zz = -44 - (Math.abs(Math.sin(x * 7)) * 16); trunk(w, x, zz, 16, 0.35, 0x101413, H(x, zz) - 0.5); }
     // ön plan siluetleri (ön yamaçta, kökleri toprağa gömülü)
-    for (const x of [-3, 31, 88, 119, 189]) w.prop('deadtree2', x, H(x, 3.6) - 0.35, 3.6, { height: 6.5, dark: 0.06, castShadow: false, rotY: x });
+    // ön plan ağaçları: çocuğun önüne gelince saydamlaşır (oyuncu kaybolmasın)
+    for (const x of [-3, 31, 88, 119, 189]) {
+      const t = w.prop('deadtree2', x, H(x, 3.6) - 0.35, 3.6, { height: 6.5, dark: 0.06, castShadow: false, rotY: x });
+      const mats = []; t.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.transparent = true; mats.push(o.material); } });
+      let a = 1;
+      w.updaters.push((dt, ww) => { const cx = ww.camera.focus.x, bx = ww.boy?.x ?? cx; const d = Math.abs(cx + (x - cx) * 1.6 - bx); const to = d < 1.8 ? 0.22 : 1; /* ön plan perspektifte ~1.6 kat kayar */ a += (to - a) * Math.min(1, dt * 4); for (const m of mats) { m.opacity = a; m.depthWrite = a > 0.95; } });
+    }
     w.silhouette([[-20, 6], [20, 10], [60, 8], [100, 13], [150, 10], [200, 14], [240, 11]], -95, 0x0c1215);
     factoryHorizon(w, 280, -110, { scale: 1.2, y: 10 });
     // tekerlek izleri

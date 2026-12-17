@@ -16,7 +16,7 @@ export const TOWN = {
     sky_gradient: [[0, '#08090b'], [0.55, '#1b2026'], [1, '#3a3f45']],
     grade: { exposure: 1.12, bloom: 0.7, desat: 0.5, lift: [0.025, 0.028, 0.03], tint: [1.0, 0.99, 0.96], vignette: 0.62, grain: 0.055, contrast: 1.1 },
     particles: [['rain', 700, { opacity: 0.4, wind: 0.2 }], ['dust', 80]],
-    fogLayers: [{ y: 1.2, z: -8, opacity: 0.16, h: 6, color: 0x39424c }, { y: 6, z: -26, opacity: 0.22, h: 14, color: 0x313a44 }],
+    fogLayers: [{ y: 1.2, z: -8, opacity: 0.16, h: 6, color: 0x39424c }, { y: 7.5, z: -5.2, opacity: 0.38, h: 8, color: 0x5a6572 }, { y: 6, z: -26, opacity: 0.22, h: 14, color: 0x313a44 }],
     ambience: 'town', space: 'street', ambParams: { rain: 0.55, pulse: 0.7, pulseRate: 0.7, crowd: 0.2 }, surface: 'concrete',
   },
   checkpoints: [{ x: 2, y: 0 }, { x: 39, y: 0 }, { x: 63, y: 0 }, { x: 111, y: 0 }, { x: 150, y: 4.2 }],
@@ -102,6 +102,7 @@ export const TOWN = {
     const wl = w.light({ x: 47.5, y: 0.95, z: 0.1, dir: 0, angle: 0.3, range: 10, kind: 'lamp', color: 0xfff0d0, intensity: 40, volume: 0.3, glowSize: 0.5, flicker: 0.1 });
     wl.coneIntensity = 0.3;
     w.deco(47.2, 0.95, -0.1, 0.4, 0.5, 0.4, { tex: 'metal', color: '#2a2c2f' });
+    w.deco(47.2, 0.36, -0.1, 0.07, 0.72, 0.07, { tex: 'metal', color: '#1f2123' }); w.deco(47.2, 0.03, -0.1, 0.6, 0.06, 0.5, { tex: 'metal', color: '#1f2123' }); // projektör ayağı (havada durmasın)
     f.buzz = w.audio.loop('light_buzz', { x: 47.5, y: 1 });
     w.add(new Crate(43.2, 0, { w: 1.0, h: 1.05 }));
     const gate2 = w.add(new Door(55, 0, { w: 0.4, h: 3.0, model: 'gate' }));
@@ -165,22 +166,37 @@ export const TOWN = {
 
     // ---------------- E: çatılar ----------------
     w.ladder(112.5, 0, 3.6);
-    w.block(113, 3.5, 9, 0.5, { mat: 'wood', tex: 'wood', color: '#3b3028', depth: 4, front: 0.8 });
-    w.block(113, 0, 9, 3.5, { mat: 'concrete', tex: 'brick', color: '#4e4039', depth: 4, front: 0.6 });
-    w.block(124.2, 0, 8.5, 4.4, { mat: 'concrete', tex: 'brick', color: '#463a34', depth: 4, front: 0.6 });
-    w.block(127.6, 4.4, 1.0, 1.6, { mat: 'concrete', tex: 'brick', color: '#3a302b', depth: 1, front: 0.4 }); // baca
+    w.block(113, 3.5, 9, 0.5, { glow: 0x8c98a8, glowI: 1.9, mat: 'wood', tex: 'wood', color: '#3b3028', depth: 4, front: 0.8 });
+    w.block(113, 0, 9, 3.5, { glow: 0x8c98a8, glowI: 1.9, mat: 'concrete', tex: 'brick', color: '#4e4039', depth: 4, front: 0.6 });
+    w.block(124.2, 0, 8.5, 4.4, { glow: 0x8c98a8, glowI: 1.9, mat: 'concrete', tex: 'brick', color: '#463a34', depth: 4, front: 0.6 });
+    w.block(127.6, 4.4, 1.0, 1.6, { glow: 0x8c98a8, glowI: 1.9, mat: 'concrete', tex: 'brick', color: '#3a302b', depth: 1, front: 0.4 }); // baca
     photo(w, 128.1, 6.0, 2);
     w.add(new Crate(130.5, 4.4, { w: 1.0, h: 1.0 }));
-    w.block(134.5, 0, 9, 5.6, { mat: 'concrete', tex: 'brick', color: '#4e4039', depth: 4, front: 0.6 });
+    w.block(134.5, 0, 9, 5.6, { glow: 0x8c98a8, glowI: 1.9, mat: 'concrete', tex: 'brick', color: '#4e4039', depth: 4, front: 0.6 });
     // aşağıda devriye gezen avcı (çatıdan düşersen)
-    w.block(146.5, 0, 10, 4.2, { mat: 'concrete', tex: 'brick', color: '#463a34', depth: 4, front: 0.6 });
+    w.block(146.5, 0, 10, 4.2, { glow: 0x8c98a8, glowI: 1.9, mat: 'concrete', tex: 'brick', color: '#463a34', depth: 4, front: 0.6 });
     w.prop('streetlamp', 144.6, 0, -0.8, { height: 3.8 });
     townLamp(144.6, 3.6, { range: 4.4 });
     cpTrigger(w, 4, 149, 2, 10);
+    // çatılar okunsun: arkada bulut arası ay ışığı (çatılar ona karşı siluet), kenarlarda ay ışığı yalağı
+    {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
+      const gr = g.createRadialGradient(64, 64, 4, 64, 64, 64); gr.addColorStop(0, 'rgba(120,136,156,1)'); gr.addColorStop(0.45, 'rgba(70,82,98,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      const halo = new THREE.Mesh(new THREE.PlaneGeometry(90, 34), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, opacity: 0.3 }));
+      halo.position.set(140, 10, -70); halo.renderOrder = -5; w.scene.add(halo);
+      const edgeM = new THREE.MeshBasicMaterial({ color: 0x525b66 }), topM = new THREE.MeshBasicMaterial({ color: 0x2b2d31 });
+      for (const [x, top, wd, front] of [[113, 4.0, 9, 0.8], [124.2, 4.4, 8.5, 0.6], [127.6, 6.0, 1.0, 0.4], [134.5, 5.6, 9, 0.6], [146.5, 4.2, 10, 0.6], [160, 2.0, 4, 0.6]]) {
+        w.deco(x + wd / 2, top - 0.025, front + 0.005, wd, 0.05, 0.05, { material: edgeM, castShadow: false });
+        w.deco(x + wd / 2, top + 0.004, front - 1.2, wd - 0.02, 0.01, 2.4, { material: topM, castShadow: false });
+        for (const ex of [x, x + wd]) w.deco(ex, top - 0.6, front + 0.005, 0.04, 1.2, 0.04, { material: edgeM, castShadow: false });
+      }
+    }
     // çatı aralarına düşen çocuk 4–5.6 m duvarlar arasında mahsur kalıyordu: bu dar avlular ölümcül düşüş sayılır
     when(w, () => { const b = w.boy; return b && !b.dead && b.onGround && b.y < 1 && ((b.x > 122 && b.x < 124.2) || (b.x > 132.7 && b.x < 134.5) || (b.x > 143.5 && b.x < 146.5)); },
       () => w.boy.kill('fall', true));
-    w.block(160, 0, 4, 2.0, { mat: 'concrete', tex: 'brick', color: '#463a34', depth: 4, front: 0.6 });
+    w.block(160, 0, 4, 2.0, { glow: 0x8c98a8, glowI: 1.9, mat: 'concrete', tex: 'brick', color: '#463a34', depth: 4, front: 0.6 });
     // fabrika avlusuna inen boru
     w.trigger(166, -1, 1, 10, () => toFactory(w, game));
 

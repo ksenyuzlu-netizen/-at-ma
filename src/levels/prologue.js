@@ -29,6 +29,7 @@ export const PROLOGUE = {
     room(w, -7.5, 9, { h: 3.2, wallColor: '#3a3f37', windows: [{ x: 4.6, y: 1.05, w: 1.3, h: 1.2 }] });
     wall(w, -7.3);
     w.deco(-7.6, 1.6, -0.5, 0.3, 3.6, 4, { tex: 'wallpaper', color: '#2c302a' });
+    w.deco(-10.2, 1.0, -0.4, 5.0, 9, 5.2, { material: new THREE.MeshBasicMaterial({ color: 0x050404 }), castShadow: false }); // evin dışı: kamera sola dayanınca boşluk görünmesin
     // kapı duvarı (x=9): kapı boşluğu 0..2.3
     w.block(8.85, 2.3, 0.35, 1.3, { mat: 'wood', tex: 'wood', color: '#2a211a', depth: 2.4, front: 0.6 });
     const doorPivot = new THREE.Group(); doorPivot.position.set(9.0, 0, 0.55);
@@ -106,7 +107,7 @@ export const PROLOGUE = {
     // ---------------- Karakterler ----------------
     const sister = f.sister = w.add(new Sister(cp === 0 ? 0.35 : 2.2, 0, { facing: cp === 0 ? -1 : 1, anim: cp === 0 ? 'sit' : 'collapse', scarf: false }));
     if (cp > 0) sister.play('collapse', { loop: false, clamp: true, startAt: 0.98, fade: 0 });
-    const sShadow = f.sShadow = w.add(new WallShadow(sister, { z: WALLZ + 0.02, lightX: CANDLE.x, lightY: CANDLE.y, spread: 0.55 }));
+    const sShadow = f.sShadow = w.add(new WallShadow(sister, { z: WALLZ + 0.02, lightX: CANDLE.x, lightY: CANDLE.y, spread: 0.55, clip: [-7.45, 8.95] }));
     f.bShadowLater = true;
     if (cp > 0) { sister.setDrain(1); sShadow.visible = false; f.openDoor(true); }
 
@@ -149,7 +150,7 @@ export const PROLOGUE = {
     return {
       at: PROLOGUE.checkpoints[cp],
       onStart: (ww) => {
-        f.boyShadow = ww.add(new WallShadow(ww.boy, { z: WALLZ + 0.025, lightX: CANDLE.x, lightY: CANDLE.y, spread: 0.55 }));
+        f.boyShadow = ww.add(new WallShadow(ww.boy, { z: WALLZ + 0.025, lightX: CANDLE.x, lightY: CANDLE.y, spread: 0.55, clip: [-7.45, 8.95] }));
         ww.updaters.push(() => { f.boyShadow.visible = ww.boy.x < 8.6; f.sShadow.visible = f.sShadow.visible && !f.sTorn; });
         if (cp === 0) intro(ww, game);
         else { ww.boy.addScarf(); ww.camera.bounds.minX = -4.5; }

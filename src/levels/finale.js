@@ -263,10 +263,10 @@ async function endingB(w, game) {
     w.updaters.push((dt, ww) => { for (let i = 0; i < 3; i++) ww.burst.emit(BEAM_X - 12 + Math.random() * 24, 9 + Math.random() * 3, -1 + Math.random() * 2, 1, { color: 0x000000, speed: 0.3, up: -1, life: 3, gravity: -2 }); });
     c.audio.music?.('final', { gain: 0.55, fade: 3 });
     // anne gelir, çocuğa sarılır, gider
-    f.hugL = w.light({ x: boy.x + 0.4, y: 1.4, z: 0.9, point: true, kind: 'soft', color: 0xffb468, intensity: 0, range: 6, volume: false, glowSize: 0, burnShadow: false });
-    f.hugBack = w.light({ x: boy.x - 0.2, y: 1.5, z: -3.2, point: true, kind: 'soft', color: 0xc9a27a, intensity: 0, range: 3, volume: false, glowSize: 3.8, burnShadow: false });
+    f.hugL = w.light({ x: boy.x + 0.4, y: boy.y + 1.4, z: 0.9, point: true, kind: 'soft', color: 0xffb468, intensity: 0, range: 6, volume: false, glowSize: 0, burnShadow: false });
+    f.hugBack = w.light({ x: boy.x + 0.45, y: boy.y + 1.3, z: -1.7, point: true, kind: 'soft', color: 0xc9a27a, intensity: 0, range: 3, volume: false, glowSize: 3.8, burnShadow: false });
     c.tween(f.hugL, 'intensity', 7, 2.5); c.tween(f.hugBack, 'intensity', 4, 2.5);
-    c.camTo({ x: boy.x + 1.2, y: 1.4, dist: 5, height: 0.2, k: 0.8, fov: 30 });
+    c.camTo({ x: boy.x + 0.45, y: boy.y + 1.0, dist: 5.8, height: 0.2, k: 0.8, fov: 30 }); // ikisi de kadrajda, ayaklar kesilmesin
     c.tween(M, 'fade', 0, 2);
     await M.walkTo(boy.x + 0.7, { speed: 0.8 });
     M.face(-1); M.kneelHold(0.7);

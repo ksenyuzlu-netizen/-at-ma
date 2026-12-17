@@ -80,7 +80,7 @@ export class Terrain {
       const a = this.P(e - 0.06), b = this.P(e + 0.06), dh = Math.abs(a - b);
       if (dh < minH || a < -7 || b < -7) continue;
       const low = a < b ? -1 : 1; // alçak taraf
-      for (const [z0, z1, k] of [[1.7, 2.9, 1], [-3.2, -1.75, 1], [3.2, 4.6, 0.7], [-5, -3.6, 0.8]]) {
+      for (const [z0, z1, k] of [[1.7, 2.9, 0.42], [-3.2, -1.75, 1], [3.2, 4.6, 0.36], [-5, -3.6, 0.8]]) { // öndekiler alçak: çocuğu örtmesin
         const zz = z0 + r() * (z1 - z0), x = e + low * (0.15 + r() * 0.35);
         const h = Math.min(1.6, dh * (0.55 + r() * 0.45)) * k;
         this.w.prop('rock', x, this.heightAt(x, zz) - h * 0.18, zz, { height: h, rotY: r() * 6.28, dark: 0.75 + r() * 0.2 });

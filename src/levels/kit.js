@@ -77,10 +77,11 @@ export function giveScarf(from, boy) {
 // ---------------- Duvar gölgesi: bir aktörün duvara düşen mürekkep kopyası ----------------
 // Mum/ışık konumuna göre büyür ve kayar. Kopartılıp (detach) bir kavanoza çekilebilir.
 export class WallShadow {
-  constructor(src, { z = -2.0, lightX = 0, lightY = 1, scale = 1.35, opacity = 0.8, spread = 0.45 } = {}) {
+  constructor(src, { z = -2.0, lightX = 0, lightY = 1, scale = 1.35, opacity = 0.8, spread = 0.45, clip = null } = {}) {
     this.src = src; this.z = z; this.lightX = lightX; this.lightY = lightY; this.scale = scale; this.spread = spread;
     this.mat = makeInkMaterial({ color: 0x050505, opacity, wobble: 0.01 });
     this.mat.depthWrite = false;
+    if (clip) this.mat.userData.u.clipX.value.set(clip[0], clip[1]); // gölge duvarın bittiği yerde kesilsin (boşluğa taşmasın)
     this.outer = new THREE.Group();
     this.inner = instance(src.modelName, { height: (src.holder.userData.size?.y || 1.2) * scale });
     applyMaterial(this.inner, this.mat);

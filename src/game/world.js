@@ -113,6 +113,7 @@ export class World {
       const d = z1 - z0;
       const kind = o.tex || ({ dirt: 'dirt', grass: 'dirt', wood: 'wood', metal: 'metal', grate: 'metal', concrete: 'concrete', snow: 'snow', carpet: 'wallpaper' }[s.mat] || 'concrete');
       const mm = this.mat(kind, o.color || '#4a4e54', [Math.max(1, w / 2), Math.max(1, h / 2)]);
+      if (o.glow) { mm.emissive = new THREE.Color(o.glow); mm.emissiveMap = mm.map; mm.emissiveIntensity = o.glowI ?? 0.5; } // arkadan aydınlanan yüzler simsiyah kalmasın
       let mesh;
       if (o.grate) {
         mesh = new THREE.Group();

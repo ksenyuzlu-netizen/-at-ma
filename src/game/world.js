@@ -5,7 +5,7 @@ import { makeTexture, gradientTexture } from '../engine/textures.js';
 import { pbrMaterial, worldUV, pbrTile, hasPBR } from '../engine/pbr.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { instance, image } from '../engine/assets.js';
-import { makeLightCone, makeShaft, makeFogLayer, Particles, Burst, shared, flashlightCookie } from '../engine/fx.js';
+import { makeLightCone, makeShaft, makeFogLayer, Particles, Burst, shared, flashlightCookie, softCookie } from '../engine/fx.js';
 import { BreathVapor } from '../entities/breathing.js';
 
 const SPOT_POOL = 4, POINT_POOL = 4, SPOT_SHADOWS = 2;
@@ -42,11 +42,13 @@ float mNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
   return mix(mix(mHash(i), mHash(i + vec2(1.0, 0.0)), f.x), mix(mHash(i + vec2(0.0, 1.0)), mHash(i + vec2(1.0, 1.0)), f.x), f.y); }`)
     .replace('#include <map_fragment>', `#ifdef USE_MAP
   vec4 sampledDiffuseColor = texture2D(map, vMapUv);
+  // fotoğraf dokularındaki koyu lekeleri yumuşat (leopar deseni olmasın): ayrıntı kalır, kontrast düşer
+  sampledDiffuseColor.rgb = mix(texture2D(map, vMapUv, 7.0).rgb, sampledDiffuseColor.rgb, 0.62);
   vec2 mw = vMacroW.xz + vec2(vMacroW.y * 0.6, vMacroW.y * 0.3);
   float tone = 0.8 + 0.36 * mNoise(mw * 0.06 + 13.0);
   float blot = mNoise(mw * 0.33) * 0.6 + mNoise(mw * 1.07 + 3.0) * 0.4;
   float streak = mNoise(vec2((vMacroW.x + vMacroW.z) * 1.9, vMacroW.y * 0.11));
-  sampledDiffuseColor.rgb *= tone * (0.84 + 0.24 * blot) * (0.88 + 0.16 * streak);
+  sampledDiffuseColor.rgb *= tone * (0.93 + 0.1 * blot) * (0.92 + 0.1 * streak);
   diffuseColor *= sampledDiffuseColor;
 #endif`);
 }
@@ -104,8 +106,9 @@ export class World {
       const s = new THREE.SpotLight(0xffffff, 0, 12, 0.4, 0.5, 1.6);
       // en yakın iki spot gerçek gölge düşürür + fener deseni (ışık duvarı geçmez, çocuğun gölgesi duvara düşer).
       // Program değişip shader yeniden derlenmesin diye bu ayar hep sabit kalır.
+      s.map = flashlightCookie(); s.penumbra = 0.3; // hepsi aynı görünür: yuva değişince ışığın deseni/şiddeti zıplamaz
       if (i < SPOT_SHADOWS) {
-        s.castShadow = true; s.map = flashlightCookie(); s.penumbra = 0.3;
+        s.castShadow = true;
         const mob = game?.renderer?.isMobile; s.shadow.mapSize.set(mob ? 512 : 1024, mob ? 512 : 1024);
         s.shadow.bias = -0.0006; s.shadow.normalBias = 0.035; s.shadow.camera.near = 0.15;
       } else s.castShadow = false;
@@ -199,7 +202,19 @@ export class World {
     return s;
   }
 
-  ground(x0, x1, y = 0, o = {}) { return this.block(x0, y - (o.thick ?? 6), x1 - x0, o.thick ?? 6, { depth: 14, front: 2.5, ...o }); }
+  ground(x0, x1, y = 0, o = {}) {
+    const o2 = { depth: 14, front: 2.5, ...o }, thick = o.thick ?? 6;
+    const r = this.block(x0, y - thick, x1 - x0, thick, o2);
+    // zeminin kameraya bakan kesit yüzü sahne dekoru gibi durmasın: üstten aşağı koyulaşan ön plan gölgesi
+    if (o.visual !== false) {
+      this._fgTex ||= (() => { const c = document.createElement('canvas'); c.width = 4; c.height = 64; const g = c.getContext('2d');
+        const gr = g.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, 'rgba(0,0,0,0.25)'); gr.addColorStop(0.12, 'rgba(0,0,0,0.6)'); gr.addColorStop(0.45, 'rgba(0,0,0,0.92)'); gr.addColorStop(1, 'rgba(0,0,0,1)');
+        g.fillStyle = gr; g.fillRect(0, 0, 4, 64); const t = new THREE.CanvasTexture(c); return t; })();
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, thick), new THREE.MeshBasicMaterial({ map: this._fgTex, transparent: true, depthWrite: false, fog: false }));
+      m.position.set((x0 + x1) / 2, y - thick / 2 - 0.02, o2.front + 0.02); m.renderOrder = 4; this.scene.add(m);
+    }
+    return r;
+  }
 
   // Görsel kutu (çarpışmasız)
   deco(x, y, z, w, h, d, o = {}) {
@@ -289,7 +304,7 @@ export class World {
     const L = {
       x: o.x, y: o.y, z: o.z ?? 0.3, dir: o.dir ?? -Math.PI / 2, angle: o.angle ?? 0.4, range: o.range ?? 8,
       on: o.on !== false, kind: o.kind || 'lamp', color: new THREE.Color(o.color ?? 0xe8eeff), intensity: o.intensity ?? 30,
-      point: !!o.point, cone: null, flicker: o.flicker || 0, pulse: o.pulse || 0, level: 1, owner: o.owner || null,
+      point: !!o.point, cone: null, flicker: o.flicker || 0, pulse: o.pulse || 0, pulseRate: o.pulseRate || 0, level: 1, owner: o.owner || null,
       harmBoy: o.harmBoy ?? (o.kind === 'hunter' || o.kind === 'search'),
       burnShadow: o.burnShadow ?? (o.kind !== 'soft'),
       scareHound: o.scareHound ?? (o.kind === 'lamp' || o.kind === 'search'),
@@ -343,7 +358,9 @@ export class World {
     const cx = this.camera.focus.x;
     for (const L of this.lights) {
       let lvl = L.on ? 1 : 0;
-      if (L.flicker && L.on) lvl *= 1 - L.flicker * (Math.random() < 0.08 ? Math.random() : 0);
+      if (L.flicker && L.on) { // kare hızından bağımsız titreme (saniyede 12 örnek, ışığa özgü tohum)
+        L._id ??= Math.random() * 1000; const k = Math.floor(this.time * 12) + L._id, h = f => { const v = Math.sin(f * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+        lvl *= 1 - L.flicker * (h(k) < 0.08 ? h(k + 0.5) : 0); }
       if (L.pulse && L.on) { const ph = (this.time * (L.pulseRate || 1.1)) % 1; const beat = Math.exp(-ph * 7) + 0.6 * Math.exp(-Math.max(0, ph - 0.22) * 9) * (ph > 0.22 ? 1 : 0); lvl *= (1 - L.pulse) + L.pulse * Math.min(1, beat * 1.2); }
       L.level += (lvl - L.level) * Math.min(1, dt * 20);
       if (L.cone) {
@@ -353,31 +370,51 @@ export class World {
         L.cone.lookAt(L.x + Math.cos(L.dir), L.y + Math.sin(L.dir), L.z);
         L.cone.material.uniforms.intensity.value = (L.coneIntensity ?? 0.35) * L.level;
         // huzmenin vurduğu zeminin yüksekliği (yumuşak bitiş için)
-        if (!L._fT || (L._fT -= dt) <= 0) {
-          L._fT = L.owner ? 0.06 : 0.25;
-          const ex = L.x + Math.cos(L.dir) * L.range * 0.5; let fy = -1e4;
+        // her karede hesaplanır ve yumuşatılır (önceden 0.25 sn'de bir atlıyordu: huzme bir karede yok olup boy değiştiriyordu)
+        {
+          // huzme ekseninde ilk çarptığı katı (duvar/kutu/zemin): koni orada biter
+          const hit = this.rayHit(L.x, L.y, Math.cos(L.dir), Math.sin(L.dir), L.range, s => s !== L.ignoreSolid);
+          const U = L.cone.material.uniforms, ka = 1 - Math.exp(-dt * (hit < U.hitLen.value ? 14 : 6));
+          U.hitLen.value = L._hitInit ? U.hitLen.value + (hit - U.hitLen.value) * ka : hit;
+          // zemin yüksekliği: huzmenin yere değdiği noktanın altındaki zemin (orta noktadan değil)
+          const ex = L.x + Math.cos(L.dir) * Math.min(hit, L.range * 0.9); let fy = -1e4;
           for (const s of this.solids) if (s.enabled !== false && !s.oneWay && ex >= s.x && ex <= s.x + s.w && s.y + s.h <= L.y + 0.05 && s.y + s.h > fy) fy = s.y + s.h;
-          L.cone.material.uniforms.floorY.value = fy;
-          // huzme ekseninde ilk çarptığı katı (duvar/kutu): koni orada biter
-          L.cone.material.uniforms.hitLen.value = this.rayHit(L.x, L.y, Math.cos(L.dir), Math.sin(L.dir), L.range, s => s !== L.ignoreSolid);
+          U.floorY.value = L._hitInit ? U.floorY.value + (fy - U.floorY.value) * (1 - Math.exp(-dt * 6)) : fy; L._hitInit = true;
         }
       }
       if (L.sprite) { L.sprite.position.set(L.x, L.y, L.z + 0.05); L.sprite.material.opacity = L.level; }
     }
-    // havuzlara en yakın ışıkları ata
-    const spots = this.lights.filter(l => !l.point && l.level > 0.02).sort((a, b) => Math.abs(a.x - cx) - Math.abs(b.x - cx));
-    for (let i = 0; i < SPOT_POOL; i++) {
-      const s = this.spots[i], L = spots[i];
-      if (!L) { s.intensity = 0; s.distance = 0.05; s.position.set(cx, -500, 0); s.target.position.set(cx, -501, 0); continue; } // boşta: gölge geçişi neredeyse bedava
+    // Havuzlar: ışıklar kameraya en yakın olanlardan seçilir ama YAPIŞKAN ve YUMUŞAK: atanmış ışık yerini kolay
+    // kaptırmaz (histerezis), çıkan ışık sönerek gider, giren ışık yanarak gelir. Önceden her karede yeniden
+    // sıralanıp anında değişiyordu: kamera 40 cm kayınca ekranın yarısı birden kararıyordu.
+    this._assignPool(this.spots, this.lights.filter(l => !l.point && l.level > 0.02), cx, dt, (s, L, k) => {
       s.position.set(L.x, L.y, L.z); s.target.position.set(L.x + Math.cos(L.dir) * 4, L.y + Math.sin(L.dir) * 4, L.z - 0.2);
-      s.color.copy(L.color); s.intensity = L.intensity * L.level * (s.map ? 1.35 : 1); s.angle = Math.min(1.2, L.angle * (s.map ? 1.3 : 1.15)); s.distance = L.range * 1.4;
+      const torch = L.owner || L.kind === 'hunter' || L.kind === 'search';
+      s.map = torch ? flashlightCookie() : softCookie(); s.penumbra = torch ? 0.3 : 0.85;
+      s.color.copy(L.color); s.intensity = L.intensity * L.level * 1.25 * k; s.angle = Math.min(1.2, L.angle * 1.25); s.distance = L.range * 1.4;
+    }, s => { s.intensity = 0; s.distance = 0.05; s.position.set(cx, -500, 0); s.target.position.set(cx, -501, 0); });
+    this._assignPool(this.points, this.lights.filter(l => l.point && l.level > 0.02), cx, dt, (p, L, k) => {
+      p.position.set(L.x, L.y, L.z); p.color.copy(L.color); p.intensity = L.intensity * L.level * k; p.distance = L.range * 1.6;
+    }, p => { p.intensity = 0; });
+  }
+
+  _assignPool(pool, cands, cx, dt, apply, idle) {
+    const score = L => Math.abs(L.x - cx) - (pool.some(s => s.userData.L === L) ? 2.5 : 0) - (L.owner ? 3 : 0) - (L.kind === 'search' ? 2 : 0);
+    const want = cands.sort((a, b) => score(a) - score(b)).slice(0, pool.length);
+    for (const s of pool) {
+      const u = s.userData; u.k ??= 0;
+      const keep = u.L && want.includes(u.L);
+      u.k = keep ? Math.min(1, u.k + dt * 4) : Math.max(0, u.k - dt * 5);
+      if (!keep && u.k <= 0) u.L = null;
     }
-    const pts = this.lights.filter(l => l.point && l.level > 0.02).sort((a, b) => Math.abs(a.x - cx) - Math.abs(b.x - cx));
-    for (let i = 0; i < POINT_POOL; i++) {
-      const p = this.points[i], L = pts[i];
-      if (!L) { p.intensity = 0; continue; }
-      p.position.set(L.x, L.y, L.z); p.color.copy(L.color); p.intensity = L.intensity * L.level; p.distance = L.range * 1.6;
+    // boş yuvalara yeni ışık (gölgeli yuvalar önce: öncelikli ışık gölgeli yuvaya)
+    for (const L of want) {
+      if (pool.some(s => s.userData.L === L)) continue;
+      const s = pool.find(s => !s.userData.L);
+      if (!s) break;
+      s.userData.L = L; s.userData.k = this.time < 0.5 ? 1 : 0;
     }
+    for (const s of pool) { const u = s.userData; if (u.L && u.k > 0) apply(s, u.L, u.k * u.k * (3 - 2 * u.k)); else idle(s); }
   }
 
   // ---------------- Tween ----------------
@@ -410,7 +447,12 @@ export class World {
     this.burst.update(sdt);
     this.vapor?.update(sdt);
     // ay ışığı gölge kamerası odağı takip eder
-    this.moon.target.position.set(f.x, f.y - 1, 0);
+    // gölge kamerası doku pikseline oturtulur: kamera yürürken ay gölgeleri kıpırdamasın
+    const q = this._moonQ ??= new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(this.moonDir, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
+    const qi = this._moonQi ??= q.clone().invert(), tex = 32 / this.moon.shadow.mapSize.x;
+    const v = (this._moonV ??= new THREE.Vector3()).set(f.x, f.y - 1, 0).applyQuaternion(qi);
+    v.x = Math.round(v.x / tex) * tex; v.y = Math.round(v.y / tex) * tex; v.applyQuaternion(q);
+    this.moon.target.position.copy(v);
     this.moon.position.copy(this.moon.target.position).addScaledVector(this.moonDir, 30);
     this.fill.position.set(f.x, f.y + 1.2, 3.2);
     if (this.sky) this.sky.position.x = f.x * 0.9;
@@ -443,7 +485,7 @@ export class World {
   }
 
   dispose() {
-    this.scene.traverse(o => { if (o.geometry) o.geometry.dispose?.(); });
+    this.scene.traverse(o => { if (o.geometry) o.geometry.dispose?.(); if (o.material?.map?.isCanvasTexture) o.material.map.dispose(); });
     for (const e of this.entities) e.dispose && e.dispose();
   }
 }

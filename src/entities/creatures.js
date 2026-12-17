@@ -174,7 +174,7 @@ export class Hunter extends Actor {
     if (this.lampOn) {
       this.lamp = w.light({ x: this.x, y: this.y + 1.35, kind: 'hunter', range: this.range, angle: this.angle, color: 0xfff1d6, intensity: 40, volume: 0.2, glowSize: 0.12 });
       this.lamp.owner = this;
-      this.lamp.coneIntensity = 0.2;
+      this.lamp.coneIntensity = 0.12;
       this.torch = makeFlashlight(); w.scene.add(this.torch);
     }
     this.play(this.path ? 'walk' : 'idle');
@@ -189,9 +189,9 @@ export class Hunter extends Actor {
     if (this.lamp) {
       this.sway += dt;
       const sw = Math.sin(this.sway * 0.9) * 0.08 + Math.sin(this.sway * 2.3) * 0.03;
-      const base = this.facing > 0 ? 0 : Math.PI;
-      const tilt = this.lampTilt ?? this.tilt;
-      const dir = this.lamp.dir = base + (this.facing > 0 ? tilt + sw : -(tilt + sw));
+      // yön, gövdenin YUMUŞAK dönüşünden: avcı dönerken fener ani 180° sıçramaz, aşağıdan (yerden) süpürerek döner
+      const tilt = this.lampTilt ?? this.tilt, lt = tilt + sw, c = Math.sin(this.yaw);
+      const dir = this.lamp.dir = Math.atan2(Math.sin(lt) - (1 - Math.abs(c)) * 0.9, c * Math.cos(lt));
       // fener sağ elde: kol öne uzanır, el göğüs hizasında; ışık fenerin ağzından çıkar
       const run = this.mode === 'chase' || this.anim.currentName === 'run';
       const bob = run ? Math.sin(w.time * 11) * 0.05 : Math.sin(w.time * 3.2) * 0.012;
@@ -452,8 +452,8 @@ export class Searchlight {
   init(w) {
     this.world = w;
     if (this.useModel) { this.mesh = instance('searchlight', { height: this.height }); this.mesh.position.set(this.x, this.y - this.height * 0.8, this.z); w.scene.add(this.mesh); }
-    this.light = w.light({ x: this.x, y: this.y, z: this.z + 0.3, kind: 'search', range: this.range, angle: this.angle, color: 0xf2f6ff, intensity: 120, volume: 0.6, glowSize: 1.8, harmBoy: this.lethal });
-    this.light.coneIntensity = 0.6;
+    this.light = w.light({ x: this.x, y: this.y, z: this.z + 0.3, kind: 'search', range: this.range, angle: this.angle, color: 0xf2f6ff, intensity: 120, volume: 0.3, glowSize: 0.55, harmBoy: this.lethal });
+    this.light.coneIntensity = 0.17;
     this._motor = w.audio.loop('searchlight_motor', { x: this.x, y: this.y });
   }
   dispose() { this._motor?.stop(0.5); this.light.on = false; }

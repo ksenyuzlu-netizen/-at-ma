@@ -131,7 +131,16 @@ export class Door {
   }
   init(w) {
     w.solids.push(this.solid);
-    if (this.modelName) { this.mesh = instance(this.modelName, { height: this.h }); this.mesh.position.set(this.x, this.y, -0.2); }
+    if (this.modelName === 'gate') {
+      // demir parmaklık kapı: yolu ENİNE keser (çubuklar z boyunca dizili). Kameradan bakınca perspektifle açılan
+      // gerçek bir parmaklık okunur; eski model kameraya dönük 3 m'lik kara bir pano gibi duruyordu.
+      const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0x3a3d40, roughness: 0.55, metalness: 0.7 });
+      const bar = new THREE.CylinderGeometry(0.022, 0.022, this.h - 0.1, 6); bar.translate(0, (this.h - 0.1) / 2 + 0.05, 0);
+      for (let z = -1.6; z <= 1.21; z += 0.16) { const b = new THREE.Mesh(bar, m); b.position.z = z; b.castShadow = true; g.add(b); }
+      for (const y of [0.12, this.h * 0.55, this.h - 0.08]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 2.9), m); r.position.set(0, y, -0.2); r.castShadow = true; g.add(r); }
+      for (const z of [-1.7, 1.3]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, this.h + 0.1, 0.12), m); p.position.set(0, (this.h + 0.1) / 2, z); g.add(p); }
+      this.mesh = g; this.mesh.position.set(this.x, this.y, 0);
+    } else if (this.modelName) { this.mesh = instance(this.modelName, { height: this.h }); this.mesh.position.set(this.x, this.y, -0.2); }
     else {
       this.mesh = new THREE.Mesh(new THREE.BoxGeometry(this.w, this.h, 2.5), w.mat('metal', '#3d4248', [1, 2]));
       this.mesh.geometry.translate(0, this.h / 2, 0);

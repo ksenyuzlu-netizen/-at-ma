@@ -63,7 +63,7 @@ export const HEART = {
     cpTrigger(w, 1, 32);
 
     // ---------------- B: pano — daire içine alınmış çocuk ----------------
-    w.picture('boardphoto', 41, 2.5, -4.0, 2.3, 3.08).receiveShadow = false;
+    w.picture('boardphoto', 41, 2.5, -3.975, 2.3, 3.08).receiveShadow = false;
     const desk = w.light({ x: 39.6, y: 4.4, z: -2.6, dir: -0.95, angle: 0.5, range: 5, kind: 'soft', color: 0xffe0a8, intensity: 26, volume: 0.15, glowSize: 0.2, burnShadow: false });
     desk.coneIntensity = 0.1;
     w.prop('table', 38.6, 0, -2.8, { height: 0.85 });
@@ -72,7 +72,7 @@ export const HEART = {
     w.trigger(39.2, -1, 0.5, 6, () => boardScene(w, game));
 
     // ---------------- C: projektör odası ----------------
-    w.deco(62, 3.2, -4.05, 14, 6.4, 0.1, { tex: 'concrete', color: '#2a2f34' });
+    w.deco(62, 3.2, -3.99, 14, 6.4, 0.1, { tex: 'concrete', color: '#2a2f34' });
     f.screen = filmScreen(w, 63.5, 3.1, -3.9, 4.4, 3.3);
     w.prop('table', 58.2, 0, -0.9, { height: 0.85 });
     w.prop('projector', 58.2, 0.85, -0.9, { height: 0.55, rotY: -0.5 });
@@ -103,7 +103,9 @@ export const HEART = {
     for (let i = 0; i < 9; i++) {
       const x = 116 + i * 5;
       w.deco(x, 9, -9, 0.7, 18, 0.7, { tex: 'concrete', color: '#2c3238' });
-      if (i % 3 === 0) w.deco(x + 1.5, 9, 3.4, 0.35, 18, 0.35, { color: '#0a0c0e', castShadow: false });
+      if (i % 3 === 0) { const px = x + 1.5, fg = w.deco(px, 9, 3.4, 0.35, 18, 0.35, { color: '#0a0c0e', castShadow: false });
+        // ön plan kolonu kamera tam arkasına gelince görüntüyü ikiye bölmesin
+        w.updaters.push((dt, ww) => { fg.visible = Math.abs(ww.camera.focus.x - px) > 2.6; }); }
     }
     w.deco(140, 9, -11, 70, 18, 0.5, { tex: 'concrete', color: '#22282d', rep: [18, 5] });
     const dBig = f.dBig = w.add(new Door(112, 0, { w: 0.8, h: 6.0, heavy: true, open: false }));
@@ -116,7 +118,7 @@ export const HEART = {
     const inner = new THREE.Sprite(new THREE.SpriteMaterial({ map: w._glowTex, color: 0xdce8ff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false, opacity: 0.9 }));
     inner.scale.set(7, 8, 1); inner.position.set(CORE.x, CORE.y - 0.4, CORE.z + 0.2); w.scene.add(inner); f.inner = inner;
     w.updaters.push((dt, ww) => { inner.material.opacity = 0.55 + 0.35 * f.coreL.level; });
-    f.coreL = w.light({ x: CORE.x, y: CORE.y, z: CORE.z + 2.5, point: true, kind: 'soft', color: 0xcfe0ff, intensity: 18, range: 30, glowSize: 7, volume: false, pulse: 0.6, pulseRate: 0.55 });
+    f.coreL = w.light({ x: CORE.x, y: CORE.y, z: CORE.z + 2.5, point: true, kind: 'soft', color: 0xcfe0ff, intensity: 18, range: 30, glowSize: 2.8, volume: false, pulse: 0.35, pulseRate: 0.55 });
     f.mother = w.add(new MotherShade(CORE.x, CORE.y - 1.4, { z: CORE.z + 1.4, height: 2.3, facing: 1 }));
     f.mother.yawOffset = -Math.PI / 2 - 0.15; // kameraya dönük
     f.mother.fade = 0.25;
@@ -302,8 +304,8 @@ async function trapScene(w, game) {
     await c.wait(2.0);
     // emme: lamba çocuğu ister
     c.sfx('whoosh', { x: CORE.x, y: CORE.y }); c.sfx('impact_big', { x: CORE.x, y: 4 });
-    const beam = w.light({ x: CORE.x, y: CORE.y - 2, z: -1, dir: Math.atan2(1.0 - (CORE.y - 2), boy.x - CORE.x), angle: 0.16, range: 16, kind: 'soft', color: 0xe8f2ff, intensity: 200, volume: 0.7, glowSize: 2.5, burnShadow: false });
-    beam.coneIntensity = 0.8;
+    const beam = w.light({ x: CORE.x, y: CORE.y - 2, z: -1, dir: Math.atan2(1.0 - (CORE.y - 2), boy.x - CORE.x), angle: 0.16, range: 16, kind: 'soft', color: 0xe8f2ff, intensity: 200, volume: 0.4, glowSize: 0.8, burnShadow: false });
+    beam.coneIntensity = 0.4;
     c.flash(0.5, 0.4); c.shake(0.5, 1.5);
     boy.play('fall', { fade: 0.2 });
     c.tween(boy, 'y', 1.4, 1.6, 'inOut');

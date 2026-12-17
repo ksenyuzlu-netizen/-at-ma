@@ -13,7 +13,7 @@ export const shared = { time: { value: 0 } };
 
 // ---- Hacimsel ışık konisi ----
 export function makeLightCone({ length = 8, angle = 0.35, color = 0xdfe8ff, intensity = 0.35, segments = 24 } = {}) {
-  const r = Math.tan(angle) * length;
+  const r = Math.tan(angle) * length * 1.35; // geometri biraz geniş: yoğunluk eksende toplanır, kenar sise karışarak söner
   // kesik koni: huzme noktadan değil fenerin camından (≈5 cm) başlar
   const g = new THREE.CylinderGeometry(0.045, r, length, segments, 10, true);
   g.translate(0, -length / 2, 0);
@@ -27,14 +27,19 @@ export function makeLightCone({ length = 8, angle = 0.35, color = 0xdfe8ff, inte
     fragmentShader: `uniform vec3 color; uniform float intensity, len, time, flicker, floorY, hitLen; varying vec3 vPos; varying vec3 vN; varying vec3 vView; varying vec3 vWorld;
       ${NOISE_GLSL}
       void main(){ float d = clamp(length(vPos) / len, 0.0, 1.0);
-        float rim = abs(dot(normalize(vN), vView)); rim = pow(rim, 1.6);
-        float n = n3(vWorld * 1.4 + vec3(time * 0.25, time * 0.1, 0.0)) * 0.6 + 0.4;
+        // havadaki toz/sis içinden geçen ışık: yoğunluk görüş ışınının huzme içinde kat ettiği yolla orantılı;
+        // kenarda (siluet) sıfıra iner, eksende en yoğun. "katı plastik tüp" görünümüne yol açan kenar parlatma yok.
+        float nv = abs(dot(normalize(vN), vView));
+        float chord = pow(nv, 2.4) * 1.7; // çan biçimli kesit: kenar yok, ışık ortadan dışa doğru sise karışır
+        float n = n3(vWorld * 1.1 + vec3(time * 0.22, time * 0.08, 0.0)) * 0.45 + 0.55;
         float fl = 1.0 - flicker * (0.5 + 0.5 * sin(time * 37.0) * sin(time * 13.0));
-        float a = (1.0 - d) * (1.0 - d) * rim * n * intensity * fl * smoothstep(0.0, 0.35, 1.0 - abs(dot(normalize(vN), vView)) + 0.25);
-        a *= smoothstep(0.0, 0.015, d);
-        a *= 1.0 + 1.6 * exp(-length(vPos) * 2.2); // cama yakın huzme daha yoğun: ışığın kaynağı belli olsun
-        a *= 1.0 - smoothstep(hitLen - 0.2, hitLen + 0.25, vPos.z); // duvara çarptığı yerde biter, duvarın ardına geçmez
-        a *= smoothstep(floorY - 0.05, floorY + 0.75, vWorld.y); // zemine değdiği yerde cetvel gibi kesilmesin: yere yaklaşınca yumuşakça sön
+        float fall = 1.0 / (1.0 + 9.0 * d * d) * (1.0 - smoothstep(0.75, 1.0, d)); // ters-kare benzeri sönüm, uçta yumuşak bitiş
+        float a = chord * fall * n * intensity * fl * (gl_FrontFacing ? 0.6 : 0.4);
+        a *= smoothstep(0.0, 0.02, d);
+        a *= 1.0 + 1.2 * exp(-length(vPos) * 3.0); // cama yakın huzme daha yoğun: ışığın kaynağı belli olsun
+        a *= 1.0 - smoothstep(hitLen - 0.15, hitLen + 0.2, vPos.z); // duvara çarptığı yerde biter, duvarın ardına geçmez
+        a *= smoothstep(floorY - 0.02, floorY + 0.18, vWorld.y); // zemine kadar iner, yerde yumuşakça biter
+        a *= exp(-max(0.0, -vWorld.z) * 0.13); // sahnenin derinindeki huzme sise karışır (sis dışı yapışık görünmesin)
         gl_FragColor = vec4(color * a, 1.0); }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
   });
@@ -61,6 +66,19 @@ export function flashlightCookie() {
   _cookie = new THREE.CanvasTexture(c); _cookie.colorSpace = THREE.SRGBColorSpace;
   return _cookie;
   function smooth(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+}
+
+// ---- Düz lamba deseni: halkasız, yumuşak kenarlı daire (tavan/sokak lambaları, far). Haritası olan spotlar arasında
+// yalnızca doku nesnesi değişir; program değişmez, shader yeniden derlenmez.
+let _soft = null;
+export function softCookie() {
+  if (_soft) return _soft;
+  const S = 128, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.45, '#d8d8d8'); gr.addColorStop(0.8, '#5a5a5a'); gr.addColorStop(1, '#000000');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  _soft = new THREE.CanvasTexture(c); _soft.colorSpace = THREE.SRGBColorSpace;
+  return _soft;
 }
 
 // ---- Pencere ışık huzmesi (düzlem, eğik) ----

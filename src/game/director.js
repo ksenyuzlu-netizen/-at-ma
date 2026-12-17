@@ -22,8 +22,10 @@ export class Director {
         if (this.running <= 0) {
           this.running = 0;
           w.cutscene = false; g.input.locked = false; g.input.setTouchVisible(true);
-          w.tween(g.renderer.post, 'letterbox', 0, 0.9);
           w.camera.setOverride(null);
+          // bantlar hemen çekilmez: ardından başka sahne geliyorsa gidip gelmesin
+          const t0 = w.time, f = () => { if (this.running > 0) return w.updaters.splice(w.updaters.indexOf(f), 1); if (w.time - t0 > 1.1) { w.updaters.splice(w.updaters.indexOf(f), 1); w.tween(g.renderer.post, 'letterbox', 0, 0.9); } };
+          w.updaters.push(f);
         }
       }
     }

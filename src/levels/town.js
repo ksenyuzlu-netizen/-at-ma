@@ -36,7 +36,7 @@ export const TOWN = {
     const PULSE = 0.7;
     f.lamps = [];
     const townLamp = (x, y, o = {}) => {
-      const L = w.light({ x, y, dir: -Math.PI / 2, angle: 0.42, range: y + 1.5, kind: 'lamp', color: 0xffd9a0, intensity: 34, pulse: 0.85, pulseRate: PULSE, volume: 0.28, glowSize: 0.55, ...o });
+      const L = w.light({ x, y, dir: -Math.PI / 2, angle: 0.42, range: y + 1.5, kind: 'lamp', color: 0xffd9a0, intensity: 34, pulse: 0.12, pulseRate: PULSE, volume: 0.28, glowSize: 0.55, ...o });
       L.coneIntensity = 0.28; f.lamps.push(L); return L;
     };
 
@@ -53,7 +53,7 @@ export const TOWN = {
     const box = (arr, x, y, z, sx, sy, sz) => { const g = new THREE.BoxGeometry(sx, sy, sz); g.translate(x, y, z); arr.push(g); };
     for (let x = -36; x < 215; x += 7 + R() * 3) {
       const tall = 7 + R() * 5;
-      w.prop(R() < 0.5 ? 'house' : 'house2', x, 0, -5.5 - R() * 1.5, { height: tall, rotY: (R() - 0.5) * 0.12, dark: 0.62, glow: 0x4a5463, glowI: 0.2 });
+      w.prop(R() < 0.5 ? 'house' : 'house2', x, 0, -5.5 - R() * 1.5, { height: tall, rotY: (R() - 0.5) * 0.12, dark: 0.72, glow: 0x55606e, glowI: 1.15 });
       // pencere ızgarası: çoğu karanlık, bazıları nabızla yanar
       const cols = 2 + Math.floor(R() * 2), rows = 2 + Math.floor(R() * 2), wx0 = x - (cols - 1) * 0.65;
       for (let ci = 0; ci < cols; ci++) for (let ri = 0; ri < rows; ri++) {
@@ -87,9 +87,9 @@ export const TOWN = {
       spills.forEach(([x, y, z, s], i) => { d.position.set(x, y, z); d.scale.set(s, s * 1.15, 1); d.updateMatrix(); im.setMatrixAt(i, d.matrix); });
       im.renderOrder = 6; w.scene.add(im); f.spillMat = sm;
       const bm = new THREE.MeshBasicMaterial({ map: st, color: 0xffc888, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
-      const ib = new THREE.InstancedMesh(q, bm, bulbs.length), pm = bm.clone(); pm.opacity = 0.2;
+      const ib = new THREE.InstancedMesh(q, bm, bulbs.length), pm = bm.clone(); pm.opacity = 0.1;
       const ip = new THREE.InstancedMesh(q, pm, bulbs.length);
-      bulbs.forEach(([x, y, z], i) => { d.position.set(x, y, z); d.scale.set(0.5, 0.5, 1); d.updateMatrix(); ib.setMatrixAt(i, d.matrix); d.position.set(x, 1.5, z - 0.1); d.scale.set(2.4, 2.6, 1); d.updateMatrix(); ip.setMatrixAt(i, d.matrix); });
+      bulbs.forEach(([x, y, z], i) => { d.position.set(x, y, z + 0.12); d.scale.set(0.3, 0.3, 1); d.updateMatrix(); ib.setMatrixAt(i, d.matrix); d.position.set(x, y - 0.3, z + 0.3); d.scale.set(1.5, 1.5, 1); d.updateMatrix(); ip.setMatrixAt(i, d.matrix); });
       ib.renderOrder = ip.renderOrder = 6; w.scene.add(ib, ip); }
     // arka sıra: koyu siluet evler + seyrek yanan pencereler (boşluklar düz gri duvar gibi görünmesin)
     const winFar = new THREE.MeshBasicMaterial({ color: 0xd8a860, fog: true });
@@ -100,7 +100,7 @@ export const TOWN = {
       for (let k = 0; k < 4; k++) {
         if (R() < 0.45) continue;
         const m = new THREE.Mesh(winGeoF, R() < 0.5 ? winFar : winDark);
-        m.position.set(x + (R() - 0.5) * 3, hgt * (0.25 + R() * 0.45), z + 2.2); w.scene.add(m);
+        m.position.set(x + (R() - 0.5) * 3, hgt * (0.25 + R() * 0.45), z + 2.2 + k * 0.03); w.scene.add(m);
       }
     }
     // en arkada şehir silueti: bacalar, çatılar — gökyüzü ile evler arasında düz boşluk kalmasın
@@ -110,7 +110,7 @@ export const TOWN = {
     w.updaters.push((dt, ww) => {
       const ph = (ww.time * PULSE) % 1; const beat = Math.exp(-ph * 7) + 0.6 * (ph > 0.22 ? Math.exp(-(ph - 0.22) * 9) : 0);
       const fade = 1 - Math.min(0.55, Math.max(0, (ww.boy?.x ?? 0) / 330));
-      winMat.opacity = (0.3 + 0.6 * Math.min(1, beat)) * fade;
+      winMat.opacity = (0.78 + 0.12 * Math.min(1, beat)) * fade; // şehrin nabzı yalnızca hafifçe hissedilir (bozuk lamba gibi yanıp sönmesin)
       if (f.spillMat) f.spillMat.opacity = winMat.opacity * 0.28;
       for (const L of f.lamps) L.intensity = 34 * fade;
     });
@@ -120,7 +120,7 @@ export const TOWN = {
       w.picture(img, x, y, z + 0.02, 1.15 * s, 1.6 * s);
     };
     posterWall(4, 'poster1'); posterWall(13, 'poster2', 2.0); posterWall(70, 'poster3', 2.1); posterWall(98, 'poster1'); posterWall(126, 'poster2', 2.0);
-    w.prop('kiosk', 9, 0, -1.8, { height: 2.6 });
+    w.prop('kiosk', 9, 0, -1.8, { height: 2.6, dark: 0.5 });
     w.prop('streetlamp', 21, 0, -1.6, { height: 4.4 });
     townLamp(21, 4.2, { z: -1.3, range: 5.5 });
     factoryHorizon(w, 250, -80, { scale: 1.6, y: 6 });
@@ -134,9 +134,9 @@ export const TOWN = {
     // ---------------- B: ızgara + nabızlı lamba (gölge zamanlaması) ----------------
     const gate1 = w.add(new Door(30, 0, { w: 0.4, h: 3.0, model: 'gate' }));
     gate1.solid.grate = true; gate1.solid.climb = false;
-    w.block(26, 3.0, 8.5, 0.4, { mat: 'concrete', tex: 'brick', color: '#4d403a', depth: 3, front: 0.6 });
+    w.block(26, 3.0, 8.5, 0.4, { mat: 'concrete', tex: 'brick', color: '#4d403a', depth: 1.4, front: 0.6, castShadow: false }); // sığ saçak: arkadaki cephe ay ışığı alsın, altı kara boşluk gibi görünmesin
     w.prop('streetlamp', 31.6, 0, -0.9, { height: 2.95 });
-    townLamp(31.6, 2.8, { angle: 0.36, range: 3.7 }); // tavan bloğunun (y 3.0) altında: ışık ışınları tavanın içinden başlamasın
+    townLamp(31.6, 2.8, { angle: 0.36, range: 3.7, pulse: 0.92 }); // bulmaca lambası: şehrin nabzıyla söner, gölge karanlıkta geçer // tavan bloğunun (y 3.0) altında: ışık ışınları tavanın içinden başlamasın
     w.add(new Lever(33.6, 0, { onPull: () => gate1.open(w) }));
     cpTrigger(w, 1, 38);
 
@@ -219,7 +219,7 @@ export const TOWN = {
     // aşağıda devriye gezen avcı (çatıdan düşersen)
     w.block(146.5, 0, 10, 4.2, { glow: 0x8c98a8, glowI: 1.9, mat: 'concrete', tex: 'brick', color: '#463a34', depth: 4, front: 0.6 });
     w.prop('streetlamp', 144.6, 0, -0.8, { height: 3.8 });
-    townLamp(144.6, 3.6, { range: 4.4 });
+    townLamp(144.6, 3.6, { range: 4.4, pulse: 0.85 });
     cpTrigger(w, 4, 149, 2, 10);
     // çatılar okunsun: arkada bulut arası ay ışığı (çatılar ona karşı siluet), kenarlarda ay ışığı yalağı
     {

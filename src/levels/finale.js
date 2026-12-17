@@ -37,7 +37,7 @@ export const FINALE = {
     // sol: emen ağız (beyaz boşluk)
     const maw = new THREE.Mesh(new THREE.PlaneGeometry(10, 14), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false }));
     maw.position.set(-9, 6, -1); maw.rotation.y = 0.9; w.scene.add(maw); f.maw = maw;
-    f.mawL = w.light({ x: -6, y: 3, z: 0.5, point: true, kind: 'soft', color: 0xe8f0ff, intensity: 25, range: 14, glowSize: 6, volume: false });
+    f.mawL = w.light({ x: -6, y: 3, z: 0.5, point: true, kind: 'soft', color: 0xe8f0ff, intensity: 25, range: 14, glowSize: 2.2, volume: false });
 
     // ---------------- A: emme dalgaları + siperler ----------------
     const covers = [8, 14.5, 21, 27.5, 34];
@@ -83,7 +83,7 @@ export const FINALE = {
     // ---------------- C: seçim ----------------
     // ışık sütunu
     f.beam = w.light({ x: BEAM_X, y: 16, z: -0.3, dir: -Math.PI / 2, angle: 0.085, range: 17, kind: 'soft', color: 0xf4f8ff, intensity: 120, volume: 0.9, glowSize: 0.01, burnShadow: false, pulse: 0.25, pulseRate: 0.5 });
-    f.beam.coneIntensity = 0.85;
+    f.beam.coneIntensity = 0.45;
     const pool = new THREE.Mesh(new THREE.CircleGeometry(1.1, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     pool.rotation.x = -Math.PI / 2; pool.position.set(BEAM_X, 0.02, -0.3); w.scene.add(pool);
     const colM = new THREE.MeshBasicMaterial({ color: 0xf2f6ff, transparent: true, opacity: 0.38, depthWrite: false, fog: false, side: THREE.DoubleSide });
@@ -98,13 +98,13 @@ export const FINALE = {
     // yüksek salma kolu (yalnız gölge ulaşır)
     w.block(74.5, 0, 2.2, 6.0, { mat: 'metal', tex: 'metal', color: '#353c44', depth: 2, front: 0.6, climb: false, glow: 0x6a7686, glowI: 0.55 });
     // kule okunsun: ışığa bakan kenarlarda ince parlak çizgi + perçin şeritleri
-    for (const [x, y, sw, sh] of [[74.52, 3.0, 0.05, 6.0], [76.68, 3.0, 0.05, 6.0], [75.6, 5.98, 2.2, 0.05], [75.6, 2.0, 2.16, 0.07], [75.6, 4.0, 2.16, 0.07]]) w.deco(x, y, 0.66, sw, sh, 0.04, { material: new THREE.MeshBasicMaterial({ color: x < 75 ? 0xaab6c4 : 0x59626e, fog: true }), castShadow: false });
+    for (const [x, y, sw, sh] of [[74.52, 3.0, 0.05, 6.0], [76.68, 3.0, 0.05, 6.0], [75.6, 5.98, 2.2, 0.05], [75.6, 2.0, 2.16, 0.07], [75.6, 4.0, 2.16, 0.07]]) w.deco(x, y, 0.66, sw, sh, 0.04, { material: new THREE.MeshBasicMaterial({ color: x < 75 ? 0x5e6874 : 0x3c434c, fog: true }), castShadow: false }); // hafif kenar (beyaz çizgi taslak gibi duruyordu)
     f.release = w.add(new Lever(75.6, 6.0, { by: ['shadow'], onPull: () => endingB(w, game) }));
     const rl = w.light({ x: 75.6, y: 7.4, z: 0.2, point: true, kind: 'soft', color: 0xff4a2a, intensity: 3, range: 3, glowSize: 0.5, volume: false });
     rl.pulse = 0.5; rl.pulseRate = 0.5;
     w.deco(80, 5, -1, 6, 10, 2, { tex: 'metal', color: '#2e343a', glow: 0x5d6878, glowI: 0.5 });
     for (let yy = 1.2; yy < 10; yy += 1.6) w.deco(80, yy, 0.02, 5.8, 0.08, 0.06, { tex: 'metal', color: '#4a525c', castShadow: false }); // panel ekleri
-    w.deco(77.02, 5, 0.02, 0.05, 10, 0.06, { material: new THREE.MeshBasicMaterial({ color: 0x9aa6b4, fog: true }), castShadow: false });
+    w.deco(77.02, 5, 0.02, 0.05, 10, 0.06, { material: new THREE.MeshBasicMaterial({ color: 0x4e5660, fog: true }), castShadow: false });
     w.trigger(BEAM_X - 0.35, -1, 0.7, 8, () => endingA(w, game));
     w.noShadow = !(cp >= 2);
 
@@ -113,7 +113,7 @@ export const FINALE = {
       at: FINALE.checkpoints[cp],
       onStart: (ww) => {
         ww.camera.bounds.minX = -4; ww.camera.bounds.maxX = 84;
-        game.renderer.post.flash = 1; ww.tween(game.renderer.post, 'flash', 0, 3);
+        if (!game.replay) { game.renderer.post.flash = 1; ww.tween(game.renderer.post, 'flash', 0, 3); } // ölüp dönünce her seferinde beyaz patlama olmasın
         if (cp === 0 && !game.replay) intro(ww, game);
       },
     };
@@ -268,7 +268,7 @@ async function endingB(w, game) {
     c.audio.music?.('final', { gain: 0.55, fade: 3 });
     // anne gelir, çocuğa sarılır, gider
     f.hugL = w.light({ x: boy.x + 0.4, y: boy.y + 1.4, z: 0.9, point: true, kind: 'soft', color: 0xffb468, intensity: 0, range: 6, volume: false, glowSize: 0, burnShadow: false });
-    f.hugBack = w.light({ x: boy.x + 0.45, y: boy.y + 1.3, z: -1.7, point: true, kind: 'soft', color: 0xc9a27a, intensity: 0, range: 3, volume: false, glowSize: 3.8, burnShadow: false });
+    f.hugBack = w.light({ x: boy.x + 0.45, y: boy.y + 1.3, z: -1.7, point: true, kind: 'soft', color: 0xc9a27a, intensity: 0, range: 3, volume: false, glowSize: 0.45, burnShadow: false });
     c.tween(f.hugL, 'intensity', 7, 2.5); c.tween(f.hugBack, 'intensity', 4, 2.5);
     c.camTo({ x: boy.x + 0.45, y: boy.y + 1.0, dist: 5.8, height: 0.2, k: 0.8, fov: 30 }); // ikisi de kadrajda, ayaklar kesilmesin
     c.tween(M, 'fade', 0, 2);
@@ -395,7 +395,7 @@ async function homeScene(w, game, kind) {
     // altı parça toplandıysa: tam fotoğraf (beşinci silüet)
     if (game.save.photos.length >= 6) await showPhoto(c);
     showTitle(5);
-    await c.wait(6.5);
+    await c.wait(8); // başlık tamamen sönmeden menüye geçilmesin (üst üste binmesin)
   }, { letterbox: true });
   game.nextLevel();
 }

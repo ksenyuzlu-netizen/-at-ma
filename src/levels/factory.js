@@ -50,7 +50,7 @@ export const FACTORY = {
       const win = w.deco(x, 9, -7.2, 3.2, 3.6, 0.1, { material: winM, castShadow: false });
       for (const dx of [-0.8, 0, 0.8]) w.deco(x + dx, 9, -7.1, 0.08, 3.6, 0.1, { color: '#1a1a1a', castShadow: false });
       w.deco(x, 9, -7.1, 3.2, 0.08, 0.1, { color: '#1a1a1a', castShadow: false });
-      const sh = makeShaft({ w: 2.6, h: 12, color: 0xb0c0d8, intensity: 0.07 });
+      const sh = makeShaft({ w: 3.2, h: 12, color: 0xb0c0d8, intensity: 0.04 });
       sh.position.set(x + 2.6, 4.6, -4.2); sh.rotation.x = -0.45; sh.rotation.z = 0.42; w.scene.add(sh);
     }
     for (let x = 0; x < 200; x += 14 + R() * 6) w.prop('pipes', x, 0.5 + R() * 3, -6.6, { height: 3 + R() * 2, rotY: R() < 0.5 ? 0 : Math.PI });
@@ -98,7 +98,7 @@ export const FACTORY = {
     w.prop('conveyor', 88, 2.4, -3.2, { height: 0.8 });
     for (const lx of [86.6, 89.4]) w.deco(lx, 1.2, -3.2, 0.22, 2.4, 0.22, { tex: 'metal', color: '#2c2d2f' }); // bant havada durmasın: ayaklar
     const st = w.light({ x: 96, y: 3.2, z: -1.6, kind: 'soft', point: true, color: 0x6a8cff, intensity: 6, range: 7, glowSize: 0.5, volume: false });
-    w.updaters.push((dt, ww) => { st.intensity = 5 + Math.sin(ww.time * 9) * 2 + (Math.random() < 0.04 ? 6 : 0); });
+    w.updaters.push((dt, ww) => { const t = ww.time; st.intensity = 5 + Math.sin(t * 9) * 1.5 + Math.max(0, Math.sin(t * 1.7) * Math.sin(t * 5.3) - 0.6) * 9; /* zamana bağlı kıvılcım (tek karelik çakma yok) */ });
     w.trigger(100.2, -1, 0.5, 6, () => stitcherScene(w, game));
     if (cp >= 4) f.stitched = true;
     // kovalamaca parkuru
@@ -117,7 +117,7 @@ export const FACTORY = {
     w.prop('conveyor', 147, 3.3, -0.9, { height: 0.7 });
     w.deco(159, -3, 0, 6, 6, 4, { tex: 'metal', color: '#0c0c0c', castShadow: false });
     w.block(162, 0, 0.6, 3.2, { mat: 'metal', tex: 'metal', color: '#3a3b3e', depth: 2, front: 0.6 });
-    w.picture('poster3', 164, 2.0, -0.4, 1.1, 1.5);
+    w.picture('poster3', 165.2, 2.4, -7.2, 1.1, 1.5); // arka duvarda (önceden havada asılı duruyordu)
     const father = f.father = w.add(new Worker(154.2, 3.3, { facing: -1, father: true }));
     father.setDrain(0.6); father.z = -0.8;
     f.fLever = w.add(new Lever(154.9, 3.3, { by: [] }));

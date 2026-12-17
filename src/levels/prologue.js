@@ -46,7 +46,7 @@ export const PROLOGUE = {
     w.prop('candle', CANDLE.x, 0.78, CANDLE.z, { height: 0.22 });
     w.prop('cabinet', 6.9, 0, -1.8, { height: 1.1 });
     // aile fotoğrafı (annenin yüzü yanık) + boş askı + boy çizgileri
-    w.picture('photo', -1.15, 1.85, WALLZ + 0.005, 0.5, 0.5);
+    w.picture('photo', -1.15, 1.85, WALLZ + 0.02, 0.5, 0.5);
     const frame = w.deco(-1.15, 1.85, WALLZ - 0.01, 0.58, 0.58, 0.03, { color: '#1b1510', tex: 'wood' });
     frame.castShadow = false;
     w.prop('hook', 8.1, 1.55, WALLZ + 0.05, { height: 0.35 });
@@ -68,9 +68,15 @@ export const PROLOGUE = {
     w.updaters.push((dt, ww) => { flame.intensity = (f.candleK ?? 1) * (11 + Math.sin(ww.time * 13) * 0.9 + Math.sin(ww.time * 31) * 0.5); });
     // ay ışığı penceresi
     const moonShaft = makeWindowShaft(w, 4.6, 2.2);
+    // far gelince pencere camı aydınlanır (çerçeve önde kaldığı için kayıtlar karanlık kalır)
+    f.winGlow = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.2), new THREE.MeshBasicMaterial({ color: 0xfff0d8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+    f.winGlow.position.set(4.6, 1.65, -2.36); w.scene.add(f.winGlow);
     // kamyon farı için ayrılmış spot (ışık sayısı sabit kalsın diye baştan eklenir)
-    const head = new THREE.SpotLight(0xfff0d0, 0, 14, 0.5, 0.6, 1.2);
-    head.position.set(4.6, 1.8, -2.0); head.target.position.set(4.6, 0, 2); w.scene.add(head, head.target);
+    // far DIŞARIDA (kamyonun önünde): pencereden geçerek içeri düşer; duvar gölge düşürdüğü için ışık pencere
+    // biçiminde bir lekedir (önceden odanın içindeki bir spot yere kusursuz beyaz bir oval çiziyordu)
+    const head = new THREE.SpotLight(0xfff0d0, 0, 16, 0.42, 0.75, 1.1);
+    head.castShadow = true; head.shadow.mapSize.set(512, 512); head.shadow.bias = -0.0015; head.shadow.normalBias = 0.01; head.shadow.camera.near = 0.5;
+    head.position.set(4.6, 3.0, -7.2); head.target.position.set(4.6, 0, 1.5); // eksen pencereden geçer (duvarın dibinden sızmaz) w.scene.add(head, head.target);
     f.head = head;
 
     // ---------------- Dış ----------------
@@ -166,7 +172,7 @@ export const PROLOGUE = {
 };
 
 function makeWindowShaft(w, x, y) {
-  const mesh = makeShaft({ w: 1.25, h: 3.4, color: 0x7d93c0, intensity: 0.16 });
+  const mesh = makeShaft({ w: 1.25, h: 3.4, color: 0x8a9bb0, intensity: 0.11 });
   mesh.position.set(x, y, -2.0); mesh.rotation.x = -0.75; mesh.rotation.z = 0.18; w.scene.add(mesh);
   return mesh;
 }
@@ -207,7 +213,7 @@ async function truckArrives(w, game) {
     // motor sesi yaklaşır, far ışığı pencereden süzülür
     const head = f.head;
     const sweep = { k: 0 };
-    w.updaters.push(() => { head.intensity = 26 * sweep.k; head.target.position.x = 4.6 - (1 - sweep.k) * 6 + sweep.k * 1.5; });
+    w.updaters.push(() => { const hx = 4.6 - (1 - sweep.k) * 7; head.intensity = 60 * sweep.k; head.position.x = hx; head.target.position.x = hx + 0.8; f.winGlow && (f.winGlow.material.opacity = 0.14 * sweep.k); });
     c.camTo({ x: 2.4, y: 1.4, dist: 7.5, height: 0.4, k: 0.6, fov: 33 });
     await c.wait(1.2);
     f.puppet = 0; f.rabbit.visible = false;
@@ -236,7 +242,7 @@ async function truckArrives(w, game) {
     f.openDoor(false); c.sfx('door_bang', { x: 9, y: 1 }); c.shake(0.25, 0.4);
     c.audio.restore?.(0.2);
     // dışarıdan soğuk ışık
-    w.light({ x: 13, y: 1.4, z: 0.2, dir: Math.PI + 0.06, angle: 0.22, range: 12, kind: 'soft', color: 0xdfe6ff, intensity: 25, volume: 0.12, glowSize: 0.8, burnShadow: false });
+    w.light({ x: 13, y: 1.4, z: 0.7, dir: Math.PI + 0.06, angle: 0.17, range: 12, kind: 'soft', color: 0xdfe6ff, intensity: 22, volume: 0.1, glowSize: 0.25, burnShadow: false }); // kapıdan: duvarı yalamayan dar ışık
     // avcılar girer
     const h1 = w.add(new Hunter(10.8, 0, { facing: -1, ai: false }));
     const h2 = w.add(new Hunter(11.8, 0, { facing: -1, ai: false }));

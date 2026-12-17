@@ -133,17 +133,22 @@ export class Renderer {
     this.resize();
   }
 
-  // FPS ölçüp kaliteyi otomatik ayarlar
+  // FPS ölçüp kaliteyi otomatik ayarlar. Önceki sürüm kademeler arasında gidip geliyordu (gölge/bloom/renk her
+  // birkaç saniyede açılıp kapanıyordu = "görüntü gidip geliyor"). Artık yalnızca KALICI ve küçük adımlarla düşer,
+  // asla geri çıkmaz; görüntüyü değiştiren kademe 0'a (post yok, solma/sinema bantları yok) hiç inilmez.
   measure(dt) {
+    if (dt > 0.25) return; // sekme arka plandaydı / yükleme takılması: ölçme
     this._frameTimes.push(dt);
-    if (this._frameTimes.length < 90) return;
-    const avg = this._frameTimes.reduce((a, b) => a + b, 0) / this._frameTimes.length;
+    if (this._frameTimes.length < 150) return;
+    const sorted = this._frameTimes.slice().sort((a, b) => a - b);
+    const med = sorted[sorted.length >> 1];
     this._frameTimes.length = 0;
-    this._tierCooldown--;
-    if (this._tierCooldown > 0) return;
-    if (avg > 1 / 40 && this.tier > 0) { this.setTier(this.tier - 1); this._tierCooldown = 3; }
-    else if (avg > 1 / 40 && this.scale > 0.7) { this.scale -= 0.15; this.resize(); this._tierCooldown = 3; }
-    else if (avg < 1 / 58 && this.tier < (this.isMobile ? 1 : 2)) { this.setTier(this.tier + 1); this._tierCooldown = 6; }
+    if (this._tierCooldown > 0) { this._tierCooldown--; return; }
+    this._slow = med > 1 / 34 ? (this._slow || 0) + 1 : 0;
+    if (this._slow < 2) return; // iki ardışık yavaş pencere gerekir
+    this._slow = 0; this._tierCooldown = 2;
+    if (this.tier === 2) { this.setTier(1); return; }
+    if (this.scale > 0.76) { this.scale = Math.max(0.75, this.scale - 0.125); this.resize(); }
   }
 
   render(scene, camera, time) {

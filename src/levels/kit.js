@@ -160,9 +160,14 @@ export class Truck {
     this.yawBase = sz.z > sz.x ? Math.PI / 2 : 0; // modelin uzun ekseni x'e hizalanır
     this.heads = [];
     if (this.lightsOn) {
-      const zf = this.z + Math.min(sz.x, sz.z) * 0.5 + 0.12; // farın önü: far yuvası parıltıyı kesmesin
-      this.head = w.light({ x: this.x, y: this.y + 0.9, z: zf, kind: this.kind, range: 14, angle: 0.28, color: 0xfff0c8, intensity: 60, volume: 0.32, glowSize: 1.1, harmBoy: false, burnShadow: false, scareHound: false });
-      this.tail = w.light({ x: this.x, y: this.y + 0.9, z: this.z + 0.6, kind: 'soft', point: true, range: 3, color: 0xff2a10, intensity: 2, volume: false, glowSize: 0.5 });
+      // gerçek kamyon gibi: kabinin iki köşesinde iki küçük far camı (yalnızca önden parlar), ortadan tek ışık huzmesi;
+      // arkada iki küçük stop. Önceden tamponun önünde yüzen 1.1 m'lik beyaz disk ve gövdenin içinde kırmızı top vardı.
+      const wid = Math.min(sz.x, sz.z);
+      this.head = w.light({ x: this.x, y: this.y + 0.95, z: this.z, kind: this.kind, range: 14, angle: 0.24, color: 0xfff0c8, intensity: 60, volume: 0.1, glow: false, harmBoy: false, burnShadow: false, scareHound: false });
+      const tex = w._glowTex || (w._glowTex = glowTex());
+      const mk = (c, sc, op) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: c, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: op, fog: false })); s.scale.setScalar(sc); w.scene.add(s); return s; };
+      this.lamps = [-1, 1].map(sd => ({ dz: sd * wid * 0.36, core: mk(0xfff6e0, 0.16, 1), halo: mk(0xffe6b8, 0.55, 0.35) }));
+      this.stops = [-1, 1].map(sd => ({ dz: sd * wid * 0.38, s: mk(0xff2a10, 0.2, 0.75) }));
     }
     this._eng = w.audio.loop('truck_engine', { x: this.x, y: this.y });
     this._eng.setGain(0.5);
@@ -173,9 +178,15 @@ export class Truck {
     this.mesh.position.set(this.x, this.y, this.z);
     this.mesh.rotation.y = this.yawBase + (this.facing > 0 ? Math.PI : 0); // modelin kabini +x'e (gidiş yönüne) baksın: far kabinden çıksın, kasanın arkasından değil
     if (this.head) {
-      const half = this.len * 0.5 + 0.06; // far parıltısı tamponun önünde: gövde parıltıdan kare kesmesin
-      this.head.x = this.x + this.facing * half; this.head.y = this.y + 0.95; this.head.dir = this.facing > 0 ? -0.06 : Math.PI + 0.06;
-      this.tail.x = this.x - this.facing * half; this.tail.y = this.y + 0.9;
+      const half = this.len * 0.5;
+      this.head.x = this.x + this.facing * (half + 0.02); this.head.y = this.y + 0.95; this.head.z = this.z + Math.abs(this.lamps[1].dz); // huzme kameraya yakın farın camından çıkar
+      this.head.dir = this.facing > 0 ? -0.06 : Math.PI + 0.06;
+      const on = this.head.on ? 1 : 0;
+      for (const l of this.lamps) {
+        for (const s of [l.core, l.halo]) s.position.set(this.x + this.facing * (half + 0.03), this.y + 0.95, this.z + l.dz);
+        l.core.material.opacity = on; l.halo.material.opacity = 0.35 * on;
+      }
+      for (const t of this.stops) { t.s.position.set(this.x - this.facing * (half + 0.03), this.y + 0.85, this.z + t.dz); t.s.material.opacity = 0.75 * on; }
     }
   }
   update(dt, w) {
@@ -188,7 +199,7 @@ export class Truck {
     this._eng?.setPos(this.x, this.y); this._eng?.setParam?.('rpm', Math.min(1, Math.abs(this.vx) / 8));
     this.sync();
   }
-  dispose() { this._eng?.stop(0.5); if (this.head) { this.head.on = false; this.tail.on = false; } this.mesh.parent?.remove(this.mesh); }
+  dispose() { this._eng?.stop(0.5); if (this.head) { this.head.on = false; for (const l of this.lamps) { l.core.parent?.remove(l.core); l.halo.parent?.remove(l.halo); } for (const t of this.stops) t.s.parent?.remove(t.s); } this.mesh.parent?.remove(this.mesh); }
 }
 
 // ---------------- Tepedeki fabrika silueti (nabız gibi atan ışıkla) ----------------
@@ -198,7 +209,7 @@ export function factoryHorizon(w, x, z = -70, { scale = 1, glow = 0xbfd4ff, y = 
   const m = w.silhouette(pts.map(([px, py]) => [x + px * scale, y + py * scale]), z, col, { fog: false });
   // dev lamba (çekirdek) parıltısı
   const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: w._glowTex || (w._glowTex = glowTex()), color: glow, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false }));
-  spr.scale.setScalar(14 * scale); spr.position.set(x + 0.5 * scale, y + 15 * scale, z + 0.5);
+  spr.scale.setScalar(6 * scale); spr.position.set(x + 0.5 * scale, y + 15 * scale, z + 0.5); // ufukta küçük, uzak bir lamba (dev ay gibi değil)
   w.scene.add(spr);
   // ışık sütunu
   const beam = makeShaft({ w: 2.2 * scale, h: 60 * scale, color: glow, intensity: 0.35 });
@@ -320,6 +331,6 @@ export function filmScreen(w, x, y, z, wd, ht) {
   const S = { mesh, on: false, k: 1, blankV: 0.5 };
   S.show = (name) => { const t = image(name); m.map = t; m.needsUpdate = true; m.color.setScalar(t ? 0.9 : 0.1); };
   S.blank = (v = 0.5) => { m.map = null; m.needsUpdate = true; S.blankV = v; m.color.setScalar(v); };
-  w.updaters.push((dt, ww) => { if (!S.on) return; const f = 0.82 + Math.random() * 0.12 + (Math.random() < 0.03 ? -0.35 : 0); m.color.setScalar((m.map ? 0.78 : S.blankV) * f * S.k); });
+  w.updaters.push((dt, ww) => { if (!S.on) return; const t = ww.time, f = 0.86 + 0.05 * Math.sin(t * 23) * Math.sin(t * 7.1) - 0.2 * Math.max(0, Math.sin(t * 0.9) * Math.sin(t * 3.7) - 0.75) * 4;  /* projektör titremesi: zamana bağlı, kare hızından bağımsız */ m.color.setScalar((m.map ? 0.78 : S.blankV) * f * S.k); });
   return S;
 }

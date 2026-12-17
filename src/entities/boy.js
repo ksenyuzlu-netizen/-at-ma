@@ -11,6 +11,8 @@ const GRAV = 19, GRAV_UP = 17, GRAV_DN = 23.5, JUMP_V = 5.8, MAX_FALL = 16;
 const H_STAND = 1.22, H_CROUCH = 0.88, H_CRAWL = 0.55;
 const HANG_DX = 0.19, HANG_DY = 1.36, CLIMB_T = 0.85, PUSH_GAP = 0.03;
 
+const BASE_ANIMS = new Set(['idle', 'walk', 'run', 'crouch', 'crawl', 'jump', 'fall', 'push', 'pant', 'breath', 'land']);
+
 export class Boy extends Actor {
   constructor(x, y, facing = 1) {
     super('boy', { x, y, height: 1.3, facing, w: 0.42, h: H_STAND });
@@ -77,7 +79,8 @@ export class Boy extends Actor {
     if (this.hang) { this._hang(dt, ax, ay, inp); return; }
 
     // ---- Çömelme / sürünme ----
-    const wantCrouch = ay < -0.5 && this.onGround;
+    // yalnızca belirgin aşağı çekişte (çapraz başparmak koşarken çömeltmesin; alçak açıklıklarda zaten kendiliğinden eğilir)
+    const wantCrouch = ay < -0.6 && -ay > Math.abs(ax) * 1.4 && this.onGround;
     const forced = !this._headroom(H_STAND);
     const forcedCrawl = !this._headroom(H_CROUCH);
     // Alçak bir açıklığa doğru yürürken kendiliğinden eğil/sürün (dokunmatikte aşağı çekmeyi bilmek gerekmesin).
@@ -367,6 +370,8 @@ export class Boy extends Actor {
     const sp = this._wallBlock ? 0 : Math.abs(this.vx);
     // kol çekme / eşya alma tek seferlik animasyonu aynı karede bekleme animasyonuyla ezilmesin
     if (this._actLock > 0) { this._actLock -= dt; if (sp < 0.3 && this.onGround) return; this._actLock = 0; }
+    // ara sahnede betiğin oynattığı duygu animasyonu (diz çökme, bakma, eğilip alma) bir sonraki karede beklemeyle ezilmesin
+    if (this.world?.cutscene && this.onGround && sp < 0.15 && !BASE_ANIMS.has(this.anim.currentName)) return;
     if (!this.onGround) {
       const cur = this.anim.currentName;
       // 'fall' klibi öne dalan bir poz: yalnızca gerçek (yüksek) düşüşte. Normal zıplamada zıplama klibi sonunda kalır,

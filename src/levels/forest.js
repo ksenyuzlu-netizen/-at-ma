@@ -62,7 +62,7 @@ export const FOREST = {
     // nehir + menfez
     T.ground(110, 126, 0, { mat: 'dirt', thick: 6 });
     T.ground(125, 147, -0.35, { mat: 'dirt' });
-    w.water(124.6, 147.4, -0.12, { depth: 95, front: 8 });
+    w.water(124.6, 147.4, -0.27, { depth: 95, front: 8 }); // sığ dere: menfezde sürünen çocuk suyun altında kaybolmasın
     T.channel(125.3, 146.7, -0.38);
     w.block(134, 0.38, 7, 3.8, { glow: 0x7d8c9c, glowI: 1.1, mat: 'concrete', tex: 'concrete', color: '#4d4f4b', depth: 7, front: 1.6 }); // yol setti (menfez tavanı)
     w.block(126.5, 4.18, 20, 0.3, { visual: false, mat: 'concrete' });
@@ -107,10 +107,14 @@ export const FOREST = {
     // ön plan siluetleri (ön yamaçta, kökleri toprağa gömülü)
     // ön plan ağaçları: çocuğun önüne gelince saydamlaşır (oyuncu kaybolmasın)
     for (const x of [-3, 31, 88, 119, 189]) {
-      const t = w.prop('deadtree2', x, H(x, 3.6) - 0.35, 3.6, { height: 6.5, dark: 0.06, castShadow: false, rotY: x });
-      const mats = []; t.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.transparent = true; mats.push(o.material); } });
+      const t = w.prop('deadtree2', x, H(x, 3.6) - 0.35, 3.6, { height: 6.5, dark: 0.16, castShadow: false, rotY: x });
+      const mats = []; t.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); mats.push(o.material); } });
       let a = 1;
-      w.updaters.push((dt, ww) => { const cx = ww.camera.focus.x, bx = ww.boy?.x ?? cx; const d = Math.abs(cx + (x - cx) * 1.6 - bx); const to = d < 1.8 ? 0.22 : 1; /* ön plan perspektifte ~1.6 kat kayar */ a += (to - a) * Math.min(1, dt * 4); for (const m of mats) { m.opacity = a; m.depthWrite = a > 0.95; } });
+      // mesafeye göre kademeli (ani değil) saydamlaşma; tamamen opakken normal çizilir
+      w.updaters.push((dt, ww) => { const cx = ww.camera.focus.x, bx = ww.boy?.x ?? cx; const d = Math.abs(cx + (x - cx) * 1.6 - bx); /* ön plan perspektifte ~1.6 kat kayar */
+        const k = Math.min(1, Math.max(0, (d - 0.8) / 2.4)), to = 0.35 + 0.65 * k * k * (3 - 2 * k);
+        a += (to - a) * Math.min(1, dt * 2.5);
+        for (const m of mats) { m.transparent = a < 0.985; m.opacity = a; m.depthWrite = a >= 0.985; } });
     }
     w.silhouette([[-20, 6], [20, 10], [60, 8], [100, 13], [150, 10], [200, 14], [240, 11]], -95, 0x0c1215);
     factoryHorizon(w, 280, -110, { scale: 1.2, y: 10 });

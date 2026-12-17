@@ -350,7 +350,7 @@ async function homeScene(w, game, kind) {
     c.camTo({ x: HOME + 0.8, y: 1.4, dist: 6.5, height: 0.3, k: 50, fov: 32 });
     if (kind === 'A') {
       // çocuk yok. kardeş uyanır, tek başına gölge oyunu oynar
-      boy.script = null; boy.x = HOME + 200; boy.y = 0; boy.vx = boy.vy = 0; boy.frozen = true; boy.holder.visible = false; // zeminsiz yere düşüp "ölmesin"
+      boy.script = null; boy.x = HOME + 200; boy.y = 0; boy.vx = boy.vy = 0; boy.frozen = true; boy.holder.visible = false; w.audio.breath?.('none'); // zeminsiz yere düşüp "ölmesin"
       sis.play('wake', { loop: false, clamp: true, fade: 0 });
       c.tween(c.post, 'fade', 0, 2.2);
       await c.wait(3.2);

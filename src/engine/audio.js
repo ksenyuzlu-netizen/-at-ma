@@ -409,6 +409,13 @@ export class AudioEngine {
     try { this._hbObj().set(bpm, gain); } catch (e) { this._err(e); }
   }
 
+  /** Görsel nefes için: şu an kulağa gelen nefes evresi (ses başlamadıysa null). */
+  breathSignal() {
+    if (!this.ctx || !this._br) return null;
+    try { return this._br.signal(this.ctx.currentTime - (this.ctx.outputLatency || this.ctx.baseLatency || 0)); } catch (e) { return null; }
+  }
+  breathState() { return this._want.breath; }
+
   breath(state) {
     if (!AUDIO_NAMES.breath.includes(state)) return;
     this._want.breath = state === 'gasp' ? 'exert' : state;

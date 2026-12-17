@@ -2,6 +2,7 @@
 // merdiven çıkar, kol çeker. Ses: adım, iniş, nefes.
 import * as THREE from 'three';
 import { Actor, makeScarf } from './actor.js';
+import { BreathRig } from './breathing.js';
 import { moveBody, boxFree, bodyBox, overlap } from '../engine/physics.js';
 
 const WALK = 1.7, RUN = 3.7, CROUCH = 1.1, CRAWL = 0.9, PUSH = 1.25;
@@ -28,7 +29,11 @@ export class Boy extends Actor {
   init(world) {
     super.init(world);
     this.world = world;
+    this.breathRig = new BreathRig(this, { source: 'audio', relaxArms: 0.5, vapor: true });
   }
+
+  // yorgun soluma: öne eğilip ellerini dizlerine koyar (klibin son kısmı), nefes ritmi üstüne eklenir
+  pant(fade = 0.45) { if (this.anim.currentName !== 'breath') this.play('breath', { fade, loop: false, clamp: true, startAt: 0.64 }); }
 
   addScarf() {
     if (this.scarf) return;
@@ -353,7 +358,7 @@ export class Boy extends Actor {
     if (this.crouched) { this.play('crouch', { timeScale: sp > 0.05 ? sp / CROUCH * 1.1 : 0.0001 }); return; }
     if (sp > 2.6) this.play('run', { timeScale: sp / RUN * 1.05, fade: 0.18 });
     else if (sp > 0.15) this.play('walk', { timeScale: Math.max(0.6, sp / WALK) * 1.05, fade: 0.25 });
-    else if (this.exert > 0.55) this.play('breath', { fade: 0.4 });
+    else if (this.exert > 0.5) this.pant();
     else this.play('idle', { fade: 0.35 });
   }
 
@@ -380,7 +385,9 @@ export class Boy extends Actor {
     if (this.fear > 0.6) st = 'panic'; else if (this.fear > 0.25) st = 'fear';
     else if (this.exert > 0.45) st = 'exert';
     if (this.crouched && this.fear > 0.2 && sp < 0.2) st = 'hold';
-    if (st !== this._bstate) { this._bstate = st; a.breath(st); }
+    // ara sahne sesi değiştirmiş olabilir: önbelleğe değil, sesin gerçek durumuna bak
+    const cur = a.breathState?.() ?? this._bstate;
+    if (st !== cur) { this._bstate = st; a.breath(st); }
     this.fear = Math.max(0, this.fear - dt * 0.15);
   }
 }

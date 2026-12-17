@@ -1,6 +1,7 @@
 // Gölge (çocuğun ayrılabilen gölgesi), toplayıcı avcılar, mürekkep köpekleri, gri işçiler, projektör.
 import * as THREE from 'three';
 import { Actor } from './actor.js';
+import { BreathRig } from './breathing.js';
 import { moveBody, boxFree, bodyBox, overlap, segmentBlocked } from '../engine/physics.js';
 import { makeInkMaterial, applyMaterial } from '../engine/fx.js';
 import { instance } from '../engine/assets.js';
@@ -380,6 +381,7 @@ export class Worker extends Actor {
   init(w) {
     super.init(w); this.world = w;
     if (this.kindName === 'worker') this.setDrain(0.85);
+    if (this.kindName === 'father') this.breathRig = new BreathRig(this, { amp: 0.9, rate: 0.8, relaxArms: 0.3 });
     this.play(this.path ? 'walk' : this.idleAnim, { timeScale: 0.9 + Math.random() * 0.2, startAt: Math.random() });
     if (this.possessable) {
       this.aura = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.34, 24), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.0, side: THREE.DoubleSide }));

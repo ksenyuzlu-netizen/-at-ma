@@ -24,6 +24,7 @@ export const TOWN = {
     sky_gradient: [[0, '#08090b'], [0.55, '#1b2026'], [1, '#3a3f45']],
     grade: { exposure: 1.12, bloom: 0.7, desat: 0.5, lift: [0.025, 0.028, 0.03], tint: [1.0, 0.99, 0.96], vignette: 0.62, grain: 0.055, contrast: 1.1 },
     particles: [['rain', 700, { opacity: 0.4, wind: 0.2 }], ['dust', 80]],
+    coldBreath: { wind: 0.25 },
     fogLayers: [{ y: 1.2, z: -8, opacity: 0.16, h: 6, color: 0x39424c }, { y: 7.5, z: -5.2, opacity: 0.38, h: 8, color: 0x5a6572 }, { y: 6, z: -26, opacity: 0.22, h: 14, color: 0x313a44 }],
     ambience: 'town', space: 'street', ambParams: { rain: 0.55, pulse: 0.7, pulseRate: 0.7, crowd: 0.2 }, surface: 'concrete',
   },

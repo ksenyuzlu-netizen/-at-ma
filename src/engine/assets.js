@@ -60,6 +60,7 @@ export async function loadAll(onProgress) {
     try {
       if (k === 'm') {
         const g = await loadModel(n);
+        g.scene.updateMatrixWorld(true);
         g.scene.traverse(o => {
           if (o.isMesh) {
             o.castShadow = true; o.receiveShadow = true;
@@ -70,8 +71,9 @@ export async function loadAll(onProgress) {
             }
             if (o.isSkinnedMesh) {
               // bind-pozu küresi, animasyon (tırmanma/düşme) için genişletilmiş: ekran dışı karakterler çizilmesin
-              o.geometry.computeBoundingSphere();
-              o.boundingSphere = o.geometry.boundingSphere.clone(); o.boundingSphere.radius *= 2.2;
+              // geometri kemik uzayında (ör. 0.01 ölçekli armatür): küre pozlanmış köşelerden hesaplanmalı,
+              // yoksa dünyada ~2 cm'lik bir küre kalır ve yakın planda ayaklar kadraj dışına çıkınca gövde kaybolur
+              o.computeBoundingSphere(); o.boundingSphere.radius *= 1.7;
             }
             o.frustumCulled = true;
           }

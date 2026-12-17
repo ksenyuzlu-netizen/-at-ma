@@ -4,8 +4,29 @@ import { Solid, segmentBlocked, overlap } from '../engine/physics.js';
 import { makeTexture, gradientTexture } from '../engine/textures.js';
 import { instance, image } from '../engine/assets.js';
 import { makeLightCone, makeShaft, makeFogLayer, Particles, Burst, shared } from '../engine/fx.js';
+import { BreathVapor } from '../entities/breathing.js';
 
 const SPOT_POOL = 4, POINT_POOL = 4;
+
+// Doku tekrarını kır: dünya konumuna bağlı geniş ölçekli ton değişimi + dokunun döndürülmüş ikinci örneği
+function macroVariation(sh) {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMacroW;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMacroW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vMacroW;
+float mHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float mNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mHash(i), mHash(i + vec2(1.0, 0.0)), f.x), mix(mHash(i + vec2(0.0, 1.0)), mHash(i + vec2(1.0, 1.0)), f.x), f.y); }`)
+    .replace('#include <map_fragment>', `#ifdef USE_MAP
+  vec4 sampledDiffuseColor = texture2D(map, vMapUv);
+  vec2 mq = vMapUv * 0.43 + vec2(0.31, 0.57); mq = vec2(mq.x * 0.8 - mq.y * 0.6, mq.x * 0.6 + mq.y * 0.8);
+  vec2 mw = vMacroW.xz + vec2(vMacroW.y * 0.6, vMacroW.y * 0.3);
+  float mn = mNoise(mw * 0.21) * 0.65 + mNoise(mw * 0.53 + 7.0) * 0.35;
+  sampledDiffuseColor = mix(sampledDiffuseColor, texture2D(map, mq), 0.3 + 0.4 * smoothstep(0.3, 0.7, mn));
+  sampledDiffuseColor.rgb *= 0.8 + 0.34 * mNoise(mw * 0.06 + 13.0);
+  diffuseColor *= sampledDiffuseColor;
+#endif`);
+}
 
 export class World {
   constructor(game) {
@@ -77,6 +98,7 @@ export class World {
     P.lift.set(...(g.lift || [0.02, 0.025, 0.035])); P.gain.set(...(g.gain || [1, 1, 1])); P.tint.set(...(g.tint || [1, 1, 1])); P.warmth = g.warmth ?? 0;
     P.vignette = g.vignette ?? 0.55; P.grain = g.grain ?? 0.045;
     for (const [type, n, o] of env.particles || []) this.addParticles(type, n, o);
+    if (env.coldBreath) this.vapor = new BreathVapor(this.scene, { wind: env.coldBreath.wind || 0 }); // soğukta nefes buharı
     for (const f of env.fogLayers || []) this.fogLayer(f);
     const a = this.audio;
     if (env.ambience) a.setAmbience(env.ambience, 3);
@@ -101,7 +123,9 @@ export class World {
   mat(kind, color, rep = [1, 1]) {
     const tex = makeTexture(kind, { color }).clone();
     tex.needsUpdate = true; tex.repeat.set(rep[0], rep[1]);
-    return new THREE.MeshStandardMaterial({ map: tex, color: 0xffffff, roughness: 0.95, metalness: kind === 'metal' ? 0.35 : 0.0 });
+    const m = new THREE.MeshStandardMaterial({ map: tex, color: 0xffffff, roughness: 0.95, metalness: kind === 'metal' ? 0.35 : 0.0 });
+    if (kind !== 'wallpaper') { m.onBeforeCompile = macroVariation; m.customProgramCacheKey = () => 'macro'; }
+    return m;
   }
 
   // Katı blok: oynanış kutusu + görsel kutu (z yönünde derinlik)
@@ -307,6 +331,7 @@ export class World {
     this.time += sdt;
     shared.time.value = this.time;
     for (const e of this.entities) if (e.update && !e.removed) e.update(sdt, this);
+    for (const e of this.entities) if (e.breathRig && !e.removed) e.breathRig.update(sdt, this); // görünür nefes (klip güncellemesinden sonra)
     for (const f of [...this.updaters]) f(sdt, this);
     this._updateTriggers();
     for (let i = this.tweens.length - 1; i >= 0; i--) {
@@ -320,6 +345,7 @@ export class World {
     const f = this.camera.focus;
     for (const p of this.particles) p.update(sdt, f.x, f.y);
     this.burst.update(sdt);
+    this.vapor?.update(sdt);
     // ay ışığı gölge kamerası odağı takip eder
     this.moon.target.position.set(f.x, f.y - 1, 0);
     this.moon.position.copy(this.moon.target.position).addScaledVector(this.moonDir, 30);

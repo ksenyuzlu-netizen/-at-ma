@@ -5,6 +5,7 @@ import { instance, Animator, hasModel, image } from '../engine/assets.js';
 import { makeInkMaterial, applyMaterial, makeShaft } from '../engine/fx.js';
 import { Actor, makeScarf } from '../entities/actor.js';
 import { PhotoPiece } from '../entities/objects.js';
+import { BreathRig } from '../entities/breathing.js';
 
 export function rng(seed = 1) {
   let s = seed >>> 0;
@@ -60,6 +61,7 @@ export class Sister extends Actor {
   init(w) {
     super.init(w); this.world = w;
     this.play(this.startAnim, { fade: 0 });
+    this.breathRig = new BreathRig(this, { amp: 1.25, rate: 0.85 }); // uyurken de göğsü inip kalkar
     if (this.wantScarf) { this.scarf = makeScarf(1); if (!this.attach('neck', this.scarf)) { this.scarf = null; } }
   }
   update(dt, w) {

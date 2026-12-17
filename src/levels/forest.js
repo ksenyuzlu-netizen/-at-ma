@@ -18,6 +18,7 @@ export const FOREST = {
     sky_gradient: [[0, '#070a0c'], [0.5, '#16222a'], [1, '#33424c']],
     grade: { exposure: 1.32, bloom: 0.6, desat: 0.35, lift: [0.02, 0.03, 0.035], tint: [0.94, 1.0, 1.04], vignette: 0.6, grain: 0.05, contrast: 1.08 },
     particles: [['rain', 500, { opacity: 0.35 }], ['dust', 120]],
+    coldBreath: { wind: 0 },
     fogLayers: [{ y: 3, z: -22, opacity: 0.16, h: 9, color: 0x3e4b55 }, { y: 8, z: -46, opacity: 0.24, h: 16, color: 0x4a5864 }],
     ambience: 'forest', space: 'forest', ambParams: { wind: 0.5, rain: 0.35 }, surface: 'dirt',
   },
@@ -211,7 +212,7 @@ async function capture(w, game) {
     w.updaters.push(() => { if (sl.manual != null) sl.manual = Math.atan2(boy.y + 0.8 - sl.y, boy.x - sl.x); });
     c.stinger('shock');
     c.flash(0.6, 0.5);
-    c.audio.breath?.('panic');
+    boy.fear = 1; c.audio.breath?.('panic');
     boy.face(-1);
     c.camTo({ x: boy.x, y: 1.5, dist: 7.5, height: 0.6, k: 2, fov: 32 });
     boy.play('look', { fade: 0.2 });
@@ -277,7 +278,7 @@ async function capture(w, game) {
     sh.holder.scale.set(1, 1, 1);
     await c.until(() => !w.shadow, 3);
     boy.play('idle', { fade: 0.8 });
-    c.audio.breath?.('exert');
+    w.boy.exert = Math.max(w.boy.exert, 0.8); c.audio.breath?.('exert'); // kontrol dönünce de soluması sürsün
     await c.wait(1.0);
   }, { letterbox: true });
   w.remove(f.sl); f.sl.light.on = false;

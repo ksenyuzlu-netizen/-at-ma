@@ -328,7 +328,7 @@ async function takeScarf(w, game) {
   await game.director.run(async c => {
     boy.vx = 0; boy.face(-1);
     c.camTo({ x: sister.x + 1.2, y: 0.8, dist: 5.2, height: 0.3, k: 0.8, fov: 30 });
-    c.audio.breath?.('fear');
+    boy.fear = Math.max(boy.fear, 0.5); c.audio.breath?.('fear');
     await c.wait(2.4);
     boy.face(1);
     await boy.walkTo(7.45, { speed: 1.0 });

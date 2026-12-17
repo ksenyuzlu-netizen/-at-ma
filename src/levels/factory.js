@@ -107,7 +107,7 @@ export const FACTORY = {
     const d2 = w.add(new Door(116, 0, { w: 0.5, h: 3.4, open: cp < 4 }));
     w.block(115.5, 3.4, 1.0, 9, { mat: 'metal', tex: 'metal', color: '#3a3b3e', depth: 3, front: 0.8 });
     w.trigger(117.4, -1, 0.4, 6, () => {
-      d2.close(w); w.audio.music?.('none', { fade: 3 }); w.audio.breath?.('exert');
+      d2.close(w); w.audio.music?.('none', { fade: 3 }); w.boy.exert = Math.max(w.boy.exert, 0.85); w.audio.breath?.('exert');
       after(w, 0.4, () => { const h = f.hound; if (h) { h.mode = 'idle'; h.x = Math.min(h.x, 115.2); } game.checkpoint(4); });
     });
 
@@ -250,7 +250,7 @@ async function fatherScene(w, game) {
     fa.walkTo(139, { speed: 0.9 });
     await c.wait(1.6);
     c.camTo({ x: boy.x + 2, y: 1.6, dist: 9.5, height: 0.6, k: 0.8, fov: 32 });
-    boy.play('breath', { fade: 0.4 });
+    boy.exert = Math.max(boy.exert, 0.9); boy.pant(0.4); c.audio.breath?.('exert');
     await c.wait(1.0);
   }, { letterbox: true });
   after(w, 12, () => w.remove(fa));

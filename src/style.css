@@ -26,7 +26,7 @@ html,body{width:100%;height:100%;background:#05070a;overflow:hidden;overscroll-b
 .btn.hidden{opacity:0;pointer-events:none}
 .btn.jump{width:84px;height:84px;right:calc(env(safe-area-inset-right) + 26px);bottom:calc(env(safe-area-inset-bottom) + 30px)}
 .btn.grab{width:66px;height:66px;right:calc(env(safe-area-inset-right) + 122px);bottom:calc(env(safe-area-inset-bottom) + 22px)}
-.btn.shadow{width:66px;height:66px;right:calc(env(safe-area-inset-right) + 36px);bottom:calc(env(safe-area-inset-bottom) + 128px)}
+.btn.shadow{width:58px;height:58px;right:calc(env(safe-area-inset-right) + 204px);bottom:calc(env(safe-area-inset-bottom) + 16px)}
 .btn.pause{width:40px;height:40px;right:calc(env(safe-area-inset-right) + 14px);top:calc(env(safe-area-inset-top) + 12px);opacity:.5}
 .touch.fade .btn:not(.pause),.touch.fade .stick{opacity:0 !important;pointer-events:none}
 .titleon .touch .btn{opacity:0 !important;pointer-events:none;transition:opacity .8s}

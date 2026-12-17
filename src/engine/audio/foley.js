@@ -238,6 +238,7 @@ export class Breath {
     this.phase = 'in';
     this.cur = { ...BSTATE.calm };
     this.active = new Set();
+    this.tl = []; this._id = 0; // zaman çizelgesi: görsel nefes (göğüs, buhar) sesle aynı anda olsun
     this.out = eng.ctx.createGain();
     this.out.gain.value = 1.8;
     this.out.connect(eng.bus.foley);
@@ -269,6 +270,7 @@ export class Breath {
       // nefes tutma: mevcut evreyi yumuşakça kes
       for (const v of this.active) v.release(state === 'hold' ? 0.12 : 0.4);
       this.active.clear();
+      this._mark(eng.now(), state, 1e6, 0);
     } else if (prev === 'none' || prev === 'hold') {
       this.proc.next = Math.max(this.proc.next, eng.now() + 0.05);
     }
@@ -278,6 +280,22 @@ export class Breath {
     const v = breathPhase(this.eng, this.out, t, kind, dur, P);
     this.active.add(v);
     v.onDispose = () => this.active.delete(v);
+    this._mark(t, kind, dur, P.gain);
+  }
+
+  _mark(t, kind, dur, g) {
+    // ileri planlanan evreler: araya giren tutma/kesme, sonrakileri geçersiz kılar
+    if (kind === 'hold' || kind === 'none') this.tl = this.tl.filter(e => e.t < t);
+    this.tl.push({ t, kind, dur, g, id: ++this._id });
+    if (this.tl.length > 10) this.tl.shift();
+  }
+
+  /** O anda duyulan nefes: kind 'in'|'out'|'hold'|'none', p 0..1 ilerleme, g evre kazancı, id evre no. */
+  signal(now) {
+    let cur = null;
+    for (const e of this.tl) if (e.t <= now) cur = e;
+    if (!cur) return null;
+    return { kind: cur.kind, p: Math.min(1, (now - cur.t) / cur.dur), dur: cur.dur, g: cur.g, id: cur.id, state: this.state };
   }
 
   step(t) {

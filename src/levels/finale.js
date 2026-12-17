@@ -27,7 +27,7 @@ export const FINALE = {
     const R = rng(77);
     w.killY = -20;
     // ---------------- Kabuk: ışık katedrali ----------------
-    w.ground(-12, 90, 0, { mat: 'metal', tex: 'metal', color: '#4a525c' });
+    w.ground(-34, 90, 0, { mat: 'metal', tex: 'metal', color: '#4a525c' }); // zemin beyaz ağzın içine doğru uzar (kenarı havada bitmesin)
     wall(w, 89);
     w.deco(40, 10, -9, 120, 22, 0.4, { tex: 'metal', color: '#7e8894', rep: [30, 6] });
     for (let x = -10; x < 92; x += 6) {
@@ -89,18 +89,22 @@ export const FINALE = {
     const colM = new THREE.MeshBasicMaterial({ color: 0xf2f6ff, transparent: true, opacity: 0.38, depthWrite: false, fog: false, side: THREE.DoubleSide });
     const col = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.9, 18, 24, 1, true), colM);
     col.position.set(BEAM_X, 9, -0.3); w.scene.add(col); f.col = col;
-    w.updaters.push((dt, ww) => { colM.opacity = (0.24 + 0.07 * Math.sin(ww.time * 3.1)) * Math.min(1, f.beam.intensity / 120) * (f.beam.on ? 1 : 0); });
+    w.updaters.push((dt, ww) => { const bk = Math.min(1, f.beam.intensity / 120) * (f.beam.on ? 1 : 0); colM.opacity = (0.24 + 0.07 * Math.sin(ww.time * 3.1)) * bk; pool.material.opacity = 0.55 * bk; pool.visible = bk > 0.01; });
     // seçim odası: arka plan kararır (ışık sütunu öne çıksın)
     w.deco(72, 10, -8.6, 34, 22, 0.3, { tex: 'metal', color: '#1c2026', castShadow: false });
     // annenin sönen gölgesi: ışıkla kol arasında
     f.mother = w.add(new MotherShade(70.5, 0, { z: -1.6, height: 1.95, facing: -1 }));
     f.mother.fade = 0.45;
     // yüksek salma kolu (yalnız gölge ulaşır)
-    w.block(74.5, 0, 2.2, 6.0, { mat: 'metal', tex: 'metal', color: '#353c44', depth: 2, front: 0.6, climb: false });
+    w.block(74.5, 0, 2.2, 6.0, { mat: 'metal', tex: 'metal', color: '#353c44', depth: 2, front: 0.6, climb: false, glow: 0x6a7686, glowI: 0.55 });
+    // kule okunsun: ışığa bakan kenarlarda ince parlak çizgi + perçin şeritleri
+    for (const [x, y, sw, sh] of [[74.52, 3.0, 0.05, 6.0], [76.68, 3.0, 0.05, 6.0], [75.6, 5.98, 2.2, 0.05], [75.6, 2.0, 2.16, 0.07], [75.6, 4.0, 2.16, 0.07]]) w.deco(x, y, 0.66, sw, sh, 0.04, { material: new THREE.MeshBasicMaterial({ color: x < 75 ? 0xaab6c4 : 0x59626e, fog: true }), castShadow: false });
     f.release = w.add(new Lever(75.6, 6.0, { by: ['shadow'], onPull: () => endingB(w, game) }));
     const rl = w.light({ x: 75.6, y: 7.4, z: 0.2, point: true, kind: 'soft', color: 0xff4a2a, intensity: 3, range: 3, glowSize: 0.5, volume: false });
     rl.pulse = 0.5; rl.pulseRate = 0.5;
-    w.deco(80, 5, -1, 6, 10, 2, { tex: 'metal', color: '#2e343a' });
+    w.deco(80, 5, -1, 6, 10, 2, { tex: 'metal', color: '#2e343a', glow: 0x5d6878, glowI: 0.5 });
+    for (let yy = 1.2; yy < 10; yy += 1.6) w.deco(80, yy, 0.02, 5.8, 0.08, 0.06, { tex: 'metal', color: '#4a525c', castShadow: false }); // panel ekleri
+    w.deco(77.02, 5, 0.02, 0.05, 10, 0.06, { material: new THREE.MeshBasicMaterial({ color: 0x9aa6b4, fog: true }), castShadow: false });
     w.trigger(BEAM_X - 0.35, -1, 0.7, 8, () => endingA(w, game));
     w.noShadow = !(cp >= 2);
 
@@ -343,7 +347,7 @@ async function homeScene(w, game, kind) {
     c.post.exposure = 1.25;
     const sis = w.add(new Sister(HOME + 0.3, 0, { facing: 1, anim: kind === 'A' ? 'lie' : 'sit', scarf: false }));
     const sShadow = w.add(new WallShadow(sis, { z: WALLZ + 0.02, lightX: HOME + 1.25, lightY: 1.0, spread: 0.55 }));
-    c.camTo({ x: HOME + 0.8, y: 1.5, dist: 6.5, height: 0.3, k: 50, fov: 32 });
+    c.camTo({ x: HOME + 0.8, y: 1.4, dist: 6.5, height: 0.3, k: 50, fov: 32 });
     if (kind === 'A') {
       // çocuk yok. kardeş uyanır, tek başına gölge oyunu oynar
       boy.script = null; boy.x = HOME + 200; boy.y = 0; boy.vx = boy.vy = 0; boy.frozen = true; boy.holder.visible = false; // zeminsiz yere düşüp "ölmesin"
@@ -368,9 +372,9 @@ async function homeScene(w, game, kind) {
       c.stinger('dread');
     } else {
       // üç kişi, dört gölge
-      boy.script = null; boy.x = HOME + 1.9; boy.y = 0; boy.face(-1); boy.holder.visible = true; boy.setDrain(0);
+      boy.script = null; boy.x = HOME + 2.2; boy.y = 0; boy.face(-1); boy.holder.visible = true; boy.setDrain(0);
       const bShadow = w.add(new WallShadow(boy, { z: WALLZ + 0.025, lightX: HOME + 1.25, lightY: 1.0, spread: 0.55 }));
-      const fa = w.add(new Worker(HOME - 1.4, 0, { facing: 1, father: true })); fa.setDrain(0); fa.kneelHold(0);
+      const fa = w.add(new Worker(HOME - 0.55, 0, { facing: 1, father: true })); fa.setDrain(0); fa.kneelHold(0);
       const fShadow = w.add(new WallShadow(fa, { z: WALLZ + 0.02, lightX: HOME + 1.25, lightY: 1.0, spread: 0.55 }));
       // dördüncü: kimsenin olmayan gölge
       const ghost = w.add(new MotherShade(HOME + 0.8, 0, { z: -3.5, height: 1.9, facing: 1 }));
@@ -379,7 +383,7 @@ async function homeScene(w, game, kind) {
       c.audio.music?.('lullaby', { degrade: 0.0, gain: 0.45, fade: 2 });
       await c.wait(3.2);
       c.sfx('sister_giggle', { x: HOME, y: 1, gain: 0.8 });
-      c.camTo({ x: HOME + 0.3, y: 1.7, dist: 5.6, height: 0.1, k: 0.3, fov: 32 });
+      c.camTo({ x: HOME + 0.7, y: 1.45, dist: 6.0, height: 0.1, k: 0.3, fov: 32 });
       await c.wait(2.4);
       c.tween(gShadow.mat, 'opacity', 0.75, 3.5);
       await c.wait(4.0);

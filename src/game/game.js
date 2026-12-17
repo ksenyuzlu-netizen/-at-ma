@@ -89,6 +89,7 @@ export class Game {
   async nextLevel() {
     if (this.transitioning) return;
     this.transitioning = true;
+    this.input.locked = true; this.input.setTouchVisible?.(false); // kararan ekranda (ör. son sahneden menüye) kontrol geri verilmesin
     await this.world.tween(this.renderer.post, 'fade', 1, 1.8);
     const next = this.levelIndex + 1;
     if (next >= LEVELS.length) { this.save.chapter = 0; this.save.cp = 0; this.persist(); this.toMenu(); return; }

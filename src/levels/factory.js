@@ -27,8 +27,8 @@ export const FACTORY = {
     w.killY = -30;
     const R = rng(31);
     // ---------------- Kabuk: zemin, tavan, arka duvar ----------------
-    w.ground(-12, 156, 0, { mat: 'metal', tex: 'concrete', color: FLOOR });
-    w.ground(162, 200, 0, { mat: 'metal', tex: 'concrete', color: FLOOR });
+    w.ground(-40, 156, 0, { mat: 'metal', tex: 'concrete', color: FLOOR }); // duvarın ötesine uzar: bölüm kenarında boşluk görünmesin
+    w.ground(162, 230, 0, { mat: 'metal', tex: 'concrete', color: FLOOR });
     wall(w, -11.5);
     w.deco(94, 7, -7.5, 220, 16, 0.5, { tex: 'brick', color: '#4a433d', rep: [60, 5] });
     w.deco(94, 12.5, -2, 220, 0.5, 12, { tex: 'metal', color: '#1c1c1c', castShadow: false, rep: [60, 4] });
@@ -76,9 +76,9 @@ export const FACTORY = {
     w.add(new Plate(40, 0, { w: 1.1, onChange: (down) => { down ? d1.open(w) : d1.close(w); } }));
     w.add(new Worker(35.6, 0, { facing: 1, possessable: true }));
     // gizli parça: dolabın üstünde (kutuyla tırman)
-    w.prop('cabinet', 25, 0, -0.6, { height: 2.2, solid: { w: 1.0, h: 2.2, mat: 'metal' } });
+    w.prop('cabinet', 25, 0, -0.6, { height: 2.85, solid: { w: 1.0, h: 2.85, mat: 'metal' } });
     w.add(new Crate(21.5, 0, { w: 1.0, h: 1.0 }));
-    photo(w, 25.1, 2.2, 3);
+    photo(w, 25.1, 2.85, 3);
     cpTrigger(w, 1, 30);
 
     // ---------------- C: önden açılan kapılar, izleyen kameralar ----------------

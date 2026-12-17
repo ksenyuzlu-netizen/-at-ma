@@ -6,9 +6,13 @@ const FS_VERT = `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(pos
 
 const BRIGHT_FRAG = `
 uniform sampler2D tDiffuse; uniform float threshold; uniform vec2 srcTexel; varying vec2 vUv;
-vec3 bp(vec2 uv){ vec3 c = texture2D(tDiffuse, uv).rgb; float l = max(c.r, max(c.g, c.b)); return c * smoothstep(threshold, threshold + 0.6, l); }
-// çeyrek çözünürlüğe inerken 4 örneğin ortalaması: dokulu yüzeylerde parlama blok blok görünmesin
-void main(){ vec2 o = srcTexel; gl_FragColor = vec4((bp(vUv + vec2(-o.x, -o.y)) + bp(vUv + vec2(o.x, -o.y)) + bp(vUv + vec2(-o.x, o.y)) + bp(vUv + vec2(o.x, o.y))) * 0.25, 1.0); }`;
+vec3 tx(vec2 uv){ return texture2D(tDiffuse, uv).rgb; }
+// önce geniş bir alanın ortalaması, sonra yumuşak eşik: dokulu yüzeylerde (duvar kâğıdı çizgileri) parlama blok blok kesilmesin
+void main(){ vec2 o = srcTexel * 1.5, q = srcTexel * 3.5;
+  vec3 c = (tx(vUv + vec2(-o.x, -o.y)) + tx(vUv + vec2(o.x, -o.y)) + tx(vUv + vec2(-o.x, o.y)) + tx(vUv + vec2(o.x, o.y))) * 0.15
+         + (tx(vUv + vec2(q.x, 0.0)) + tx(vUv - vec2(q.x, 0.0)) + tx(vUv + vec2(0.0, q.y)) + tx(vUv - vec2(0.0, q.y))) * 0.1;
+  float l = max(c.r, max(c.g, c.b));
+  gl_FragColor = vec4(c * smoothstep(threshold - 0.25, threshold + 0.9, l), 1.0); }`;
 
 const BLUR_FRAG = `
 uniform sampler2D tDiffuse; uniform vec2 dir; varying vec2 vUv;

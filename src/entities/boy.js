@@ -146,7 +146,7 @@ export class Boy extends Actor {
       const c = this.pushing, side = c.x > this.x ? 1 : -1;
       const want = side > 0 ? c.solid.x - this.w / 2 - PUSH_GAP : c.solid.right + this.w / 2 + PUSH_GAP;
       const d = want - this.x;
-      if (Math.abs(d) > 0.002) moveBody(this, Math.sign(d) * Math.min(Math.abs(d), Math.max(0.04, Math.abs(d) * Math.min(1, dt * 14))), 0, this.solids, s => s !== c.solid);
+      if (Math.abs(d) > 0.002) moveBody(this, Math.sign(d) * Math.min(Math.abs(d), Math.max(0.012, Math.abs(d) * Math.min(1, dt * 12))), 0, this.solids, s => s !== c.solid);
     }
     let stepped = false;
     // basamak çıkma
@@ -315,7 +315,7 @@ export class Boy extends Actor {
       const s = e.solid;
       if (Math.abs((s.y) - this.y) > 0.3) continue;
       const gapR = s.x - (this.x + this.w / 2), gapL = (this.x - this.w / 2) - s.right;
-      if ((gapR >= -0.05 && gapR < 0.25) || (gapL >= -0.05 && gapL < 0.25)) return e;
+      if ((gapR >= -0.05 && gapR < 0.14) || (gapL >= -0.05 && gapL < 0.14)) return e; // yalnızca gerçekten bitişikse tut (uzaktan yapışma olmasın)
     }
     return null;
   }
@@ -337,7 +337,10 @@ export class Boy extends Actor {
     // kol çekme / eşya alma tek seferlik animasyonu aynı karede bekleme animasyonuyla ezilmesin
     if (this._actLock > 0) { this._actLock -= dt; if (sp < 0.3 && this.onGround) return; this._actLock = 0; }
     if (!this.onGround) {
+      const cur = this.anim.currentName;
       if (this.vy < -3 && this.airTime > 0.3) this.play('fall', { fade: 0.3, timeScale: 1.2 });
+      // kenardan yürüyerek düşünce havada koşmaya devam etmesin (kısa düşüş)
+      else if (cur !== 'jump' && cur !== 'fall' && this.airTime > 0.16 && this.vy < -1.5) this.play('fall', { fade: 0.15, timeScale: 1.2 });
       return;
     }
     if (this.pushing) {

@@ -16,7 +16,7 @@ export class Crate {
   get y() { return this.solid.y; }
   init(world) {
     world.solids.push(this.solid);
-    this.mesh = instance(this.model, { height: this.h });
+    this.mesh = instance(this.model, { height: this.h, glow: 0x8a7458, glowI: 0.3 }); // itilebilir kutu karanlıkta seçilsin
     const sz = this.mesh.userData.size;
     this.mesh.scale.x = this.w / Math.max(0.01, sz.x);
     this.mesh.scale.z = 1.0 / Math.max(0.01, sz.z);

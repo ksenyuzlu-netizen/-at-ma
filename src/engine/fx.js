@@ -18,12 +18,12 @@ export function makeLightCone({ length = 8, angle = 0.35, color = 0xdfe8ff, inte
   g.translate(0, -length / 2, 0);
   g.rotateX(-Math.PI / 2); // uç orijinde, +z yönüne açılır → lookAt (+z hedefe bakar) ile yönlendirilir
   const m = new THREE.ShaderMaterial({
-    uniforms: { color: { value: new THREE.Color(color) }, intensity: { value: intensity }, len: { value: length }, time: shared.time, flicker: { value: 0 } },
+    uniforms: { color: { value: new THREE.Color(color) }, intensity: { value: intensity }, len: { value: length }, time: shared.time, flicker: { value: 0 }, floorY: { value: -1e4 } },
     vertexShader: `varying vec3 vPos; varying vec3 vN; varying vec3 vView; varying vec3 vWorld;
       void main(){ vPos = position; vec4 w = modelMatrix * vec4(position,1.0); vWorld = w.xyz;
         vN = normalize(mat3(modelMatrix) * normal); vView = normalize(cameraPosition - w.xyz);
         gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform vec3 color; uniform float intensity, len, time, flicker; varying vec3 vPos; varying vec3 vN; varying vec3 vView; varying vec3 vWorld;
+    fragmentShader: `uniform vec3 color; uniform float intensity, len, time, flicker, floorY; varying vec3 vPos; varying vec3 vN; varying vec3 vView; varying vec3 vWorld;
       ${NOISE_GLSL}
       void main(){ float d = clamp(length(vPos) / len, 0.0, 1.0);
         float rim = abs(dot(normalize(vN), vView)); rim = pow(rim, 1.6);
@@ -31,6 +31,7 @@ export function makeLightCone({ length = 8, angle = 0.35, color = 0xdfe8ff, inte
         float fl = 1.0 - flicker * (0.5 + 0.5 * sin(time * 37.0) * sin(time * 13.0));
         float a = (1.0 - d) * (1.0 - d) * rim * n * intensity * fl * smoothstep(0.0, 0.35, 1.0 - abs(dot(normalize(vN), vView)) + 0.25);
         a *= smoothstep(0.0, 0.04, d);
+        a *= smoothstep(floorY - 0.05, floorY + 0.75, vWorld.y); // zemine değdiği yerde cetvel gibi kesilmesin: yere yaklaşınca yumuşakça sön
         gl_FragColor = vec4(color * a, 1.0); }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
   });
@@ -109,6 +110,22 @@ export class Particles {
     this.points.frustumCulled = false;
     this.points.renderOrder = 8;
     this.wind = opts.wind ?? 0.3;
+    if (type === 'rain') {
+      // yağmur: kare noktalardan kırık beyaz tireler yerine ince, ucu silik akan çizgiler
+      this.len = new Float32Array(count); for (let i = 0; i < count; i++) this.len[i] = 0.35 + seed[i] * 0.55;
+      this.lpos = new Float32Array(count * 6); const la = new Float32Array(count * 2);
+      for (let i = 0; i < count; i++) { la[i * 2] = 0; la[i * 2 + 1] = 0.45 + seed[i] * 0.55; }
+      const lg = new THREE.BufferGeometry();
+      lg.setAttribute('position', new THREE.BufferAttribute(this.lpos, 3)); lg.setAttribute('a', new THREE.BufferAttribute(la, 1));
+      const lm = new THREE.ShaderMaterial({
+        uniforms: { color: { value: color }, opacity: { value: (opts.opacity ?? 0.7) * 0.9 } },
+        vertexShader: `attribute float a; varying float vA; void main(){ vA = a; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+        fragmentShader: `uniform vec3 color; uniform float opacity; varying float vA; void main(){ float a = vA * opacity; gl_FragColor = vec4(color, a); }`,
+        transparent: true, depthWrite: false, fog: false,
+      });
+      const lines = new THREE.LineSegments(lg, lm); lines.frustumCulled = false; lines.renderOrder = 8;
+      this.points = lines; // sahneye eklenen nesne çizgiler olur
+    }
   }
   update(dt, camX, camY) {
     const p = this.pos, A = this.area, n = this.count, t = performance.now() / 1000;
@@ -129,6 +146,11 @@ export class Particles {
       if (lx < -A.x / 2) x += A.x; else if (lx > A.x / 2) x -= A.x;
       if (ly < 0) y += A.y; else if (ly > A.y) y -= A.y;
       p[j] = x; p[j + 1] = y;
+    }
+    if (this.lpos) {
+      const L = this.lpos, sl = this.wind * 3 / 14;
+      for (let i = 0; i < n; i++) { const j = i * 3, k = i * 6, l = this.len[i];
+        L[k] = p[j] - sl * l; L[k + 1] = p[j + 1] + l; L[k + 2] = p[j + 2]; L[k + 3] = p[j]; L[k + 4] = p[j + 1]; L[k + 5] = p[j + 2]; }
     }
     this.points.geometry.attributes.position.needsUpdate = true;
   }

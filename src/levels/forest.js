@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { Hunter, Hound, Searchlight, ShadowSelf } from '../entities/creatures.js';
 import { Crate, Lever, Door } from '../entities/objects.js';
-import { Truck, factoryHorizon, scatter, trunk, hangingShoe, photo, cpTrigger, wall, after, when, shockBeat } from './kit.js';
+import { Truck, factoryHorizon, scatter, trunk, hangingShoe, photo, cpTrigger, wall, after, when, shockBeat, rng } from './kit.js';
 import { Terrain, grass, stones, log, hayBale } from './nature.js';
 
 const GROUND = '#4b4d42';
@@ -26,8 +26,9 @@ export const FOREST = {
     const f = w.flags;
     w.killY = -9;
     // ---------------- Zemin (arazi: çarpışma kutuları görünmez, görsel bir yükseklik alanıdır) ----------------
-    const T = f.terrain = new Terrain(w, { seed: 21, x0: -22, x1: 224 });
+    const T = f.terrain = new Terrain(w, { seed: 21, x0: -52, x1: 224 });
     T.ground(-14, 33, 0, { mat: 'dirt' });
+    T.ground(-52, -14, 0, { mat: 'dirt' }); // duvarın ötesinde de orman sürsün (bölüm başında boşluk görünmesin)
     wall(w, -13.5);
     w.block(14, 0, 1.8, 0.75, { mat: 'wood', visual: false });                 // devrik kütük
     T.block(20, 0, 6, 1.6, { mat: 'dirt' });                                  // toprak/kaya basamağı
@@ -52,7 +53,7 @@ export const FOREST = {
     for (const x of [62.9, 69.1]) w.deco(x, -0.9, 0, 0.12, 1.6, 0.12, { tex: 'wood', color: '#3a2e24' }); // kalas kazıkları
     T.ground(70, 96, 0, { mat: 'dirt' });
     // köpek bölümü: kutu + yüksek toprak set
-    T.block(80, 0, 12, 2.3, { mat: 'dirt' });
+    T.block(80, 0, 12, 2.85, { mat: 'dirt' }); // kutusuz zıplayıp tutunulamasın (azami erişim ~2.73 m)
     // kovalamaca
     w.block(103, 0, 1.6, 0.8, { mat: 'wood', visual: false });
     T.ground(96, 110, 0, { mat: 'dirt' });
@@ -78,11 +79,18 @@ export const FOREST = {
     wall(w, 215);
     T.build({ zFront: 7, zBack: -85, color: '#6a6250' });
     T.dressSteps({ skip: x => x > 124 && x < 148 });
+    // dere kıyıları: arazinin su çizgisi testere dişi gibi görünmesin, kıyı taşlarla örtülsün
+    { const r = rng(77);
+      for (const [x, s] of [[124.8, 1], [147.2, -1]]) for (let z = -7; z < 7.5; z += 0.55 + r() * 0.5) {
+        if (Math.abs(z) < 1.4) continue;
+        const h = 0.35 + r() * 0.55, xx = x + s * (r() * 0.5);
+        w.prop('rock', xx, T.heightAt(xx, z) - h * 0.35, z, { height: h, rotY: r() * 6.28, dark: 0.55 + r() * 0.2 });
+      } }
     const H = (x, z) => T.heightAt(x, z);
     log(w, 14.9, 0, { r: 0.38, len: 3.4, z: -0.3, rotY: 0.1 });
     log(w, 103.8, 0, { r: 0.41, len: 3.0, z: -0.2, rotY: -0.08, color: '#4e4234' });
     const notStrip = (x, z) => (x > 62.6 && x < 69.4 && z > -1.6 && z < 1.6) || (x > 124 && x < 148);
-    grass(w, T, { x0: -16, x1: 218, count: 2600, z: [-6, 4.5], h: [0.16, 0.5], seed: 31, skip: notStrip, avoidStrip: 0.35 });
+    grass(w, T, { x0: -40, x1: 218, count: 3000, z: [-6, 4.5], h: [0.16, 0.5], seed: 31, skip: notStrip, avoidStrip: 0.35 });
     grass(w, T, { x0: -16, x1: 218, count: 900, z: [-22, -6], h: [0.4, 0.9], seed: 32, skip: notStrip });
     grass(w, T, { x0: 148, x1: 200, count: 900, z: [-14, 4.5], h: [0.35, 0.75], seed: 33, avoidStrip: 0.5 }); // tarla: uzun ot
     stones(w, T, { x0: -16, x1: 218, count: 520, z: [-7, 5], seed: 34 });
@@ -90,11 +98,11 @@ export const FOREST = {
     // ---------------- Arka plan ----------------
     const river = x => x > 122.5 && x < 149.5;
     const noTree = x => (x > 36 && x < 50) || (x > 150 && x < 182) || river(x);
-    scatter(w, ['deadtree', 'deadtree2'], -14, 215, { step: 5.5, z: [-9, -4], h: [6, 9.5], seed: 11, dark: 0.5, skip: noTree, ground: H });
-    scatter(w, ['deadtree', 'deadtree2'], -14, 215, { step: 4.5, z: [-22, -12], h: [8, 12], seed: 12, dark: 0.32, ground: H, skip: river });
-    scatter(w, ['deadtree', 'deadtree2'], -14, 215, { step: 6.5, z: [-40, -26], h: [10, 14], seed: 13, dark: 0.2, ground: H, skip: river });
-    scatter(w, ['stump', 'rock'], -14, 215, { step: 7, z: [-8, -2.5], h: [0.5, 0.9], seed: 14, dark: 0.7, ground: H, sink: 0.1, skip: river });
-    for (let x = -10; x < 215; x += 3.2 + Math.sin(x) * 1.3) { if (river(x)) continue; const zz = -44 - (Math.abs(Math.sin(x * 7)) * 16); trunk(w, x, zz, 16, 0.35, 0x101413, H(x, zz) - 0.5); }
+    scatter(w, ['deadtree', 'deadtree2'], -44, 215, { step: 5.5, z: [-9, -4], h: [6, 9.5], seed: 11, dark: 0.5, skip: noTree, ground: H });
+    scatter(w, ['deadtree', 'deadtree2'], -44, 215, { step: 4.5, z: [-22, -12], h: [8, 12], seed: 12, dark: 0.32, ground: H, skip: river });
+    scatter(w, ['deadtree', 'deadtree2'], -44, 215, { step: 6.5, z: [-40, -26], h: [10, 14], seed: 13, dark: 0.2, ground: H, skip: river });
+    scatter(w, ['stump', 'rock'], -44, 215, { step: 7, z: [-8, -2.5], h: [0.5, 0.9], seed: 14, dark: 0.7, ground: H, sink: 0.1, skip: river });
+    for (let x = -44; x < 215; x += 3.2 + Math.sin(x) * 1.3) { if (river(x)) continue; const zz = -44 - (Math.abs(Math.sin(x * 7)) * 16); trunk(w, x, zz, 16, 0.35, 0x101413, H(x, zz) - 0.5); }
     // ön plan siluetleri (ön yamaçta, kökleri toprağa gömülü)
     // ön plan ağaçları: çocuğun önüne gelince saydamlaşır (oyuncu kaybolmasın)
     for (const x of [-3, 31, 88, 119, 189]) {
@@ -132,7 +140,7 @@ export const FOREST = {
     w.add(new Crate(75, 0, { w: 1.1, h: 1.0 }));
     // kovalamaca köpeği: raf altındaki karanlıktan fırlar
     w.trigger(94.5, -1, 1, 6, () => {
-      const h = w.add(new Hound(81.2, 2.3, { sleeping: false, facing: 1, radius: 40 })); // setin üstündeki karanlıktan: 2.3 m'lik duvarın arkasında kalıp boşa koşmasın
+      const h = w.add(new Hound(81.2, 2.85, { sleeping: false, facing: 1, radius: 40 })); // setin üstündeki karanlıktan: 2.3 m'lik duvarın arkasında kalıp boşa koşmasın
       h.wake();
       w.audio.music?.('chase', { intensity: 0.6 });
       f.chaseHound = h;

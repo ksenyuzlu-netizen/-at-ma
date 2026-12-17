@@ -41,7 +41,7 @@ export const PROLOGUE = {
     w.prop('bed', -5.4, 0, -1.25, { height: 0.75, rotY: Math.PI / 2 });
     w.prop('cupboard', -2.9, 0, -1.75, { height: 2.0 });
     w.prop('table', 1.4, 0, -0.95, { height: 0.78 });
-    w.prop('chair', 2.5, 0, -1.2, { height: 0.95, rotY: -0.6 });
+    w.prop('chair', 2.25, 0, -1.45, { height: 0.95, rotY: -0.6 });
     w.prop('candle', CANDLE.x, 0.78, CANDLE.z, { height: 0.22 });
     w.prop('cabinet', 6.9, 0, -1.8, { height: 1.1 });
     // aile fotoğrafı (annenin yüzü yanık) + boş askı + boy çizgileri
@@ -52,7 +52,7 @@ export const PROLOGUE = {
     w.prop('hook', 7.6, 1.55, WALLZ + 0.05, { height: 0.35 });
     // annenin atkısı askıda (babanınki boş)
     if (cp === 0) {
-      const sm = new THREE.MeshStandardMaterial({ color: 0xd27a1c, roughness: 0.95, emissive: 0x3a1400, emissiveIntensity: 0.4 });
+      const sm = new THREE.MeshStandardMaterial({ color: 0xb86c1c, roughness: 0.95, emissive: 0x3a1400, emissiveIntensity: 0.15 });
       const sc = new THREE.Group();
       for (const [dx, h, rz] of [[-0.06, 0.9, 0.04], [0.07, 0.75, -0.05]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.13, h, 0.03), sm); m.position.set(dx, -h / 2, 0); m.rotation.z = rz; m.castShadow = true; sc.add(m); }
       const loop = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.03, 6, 10, Math.PI), sm); loop.position.y = 0.02; sc.add(loop);
@@ -138,7 +138,12 @@ export const PROLOGUE = {
           ww.audio.sfx('cloth', { x: who.x, y: who.y, gain: 0.4 });
           after(ww, 0.9, () => ww.audio.sfx('giggle', { x: sister.x, y: sister.y + 0.8 }));
           after(ww, 3.2, () => ww.audio.sfx('giggle', { x: sister.x, y: sister.y + 0.8, gain: 0.8 }));
-          after(ww, 5.2, () => { who.yawOffset = 0; who.controlled = true; f.puppetDone = true; });
+          // kısa bir sinematik çerçeve: kamera duvardaki gölge oyununa yaklaşır (kontrol neden gitti, belli olsun)
+          game.director.run(async c => {
+            c.camTo({ x: 0.2, y: 1.65, z: WALLZ + 0.1, dist: 4.4, height: 0.1, k: 0.7, fov: 31 });
+            await c.wait(5.2);
+            who.yawOffset = 0; who.controlled = true; f.puppetDone = true;
+          }, { letterbox: true });
         },
       });
     }
@@ -370,6 +375,7 @@ export function showTitle(dur = 4) {
   el.textContent = 'GÖLGESİZ';
   document.body.appendChild(el);
   requestAnimationFrame(() => el.classList.add('on'));
+  document.body.classList.add('titleon'); // başlık kartında duraklat düğmesi görünmesin
   setTimeout(() => el.classList.remove('on'), dur * 1000);
-  setTimeout(() => el.remove(), dur * 1000 + 2500);
+  setTimeout(() => { el.remove(); document.body.classList.remove('titleon'); }, dur * 1000 + 2500);
 }

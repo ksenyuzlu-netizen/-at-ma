@@ -158,7 +158,8 @@ export class Truck {
     this.yawBase = sz.z > sz.x ? Math.PI / 2 : 0; // modelin uzun ekseni x'e hizalanır
     this.heads = [];
     if (this.lightsOn) {
-      this.head = w.light({ x: this.x, y: this.y + 0.9, z: this.z + 0.6, kind: this.kind, range: 14, angle: 0.28, color: 0xfff0c8, intensity: 60, volume: 0.32, glowSize: 1.1, harmBoy: false, burnShadow: false, scareHound: false });
+      const zf = this.z + Math.min(sz.x, sz.z) * 0.5 + 0.12; // farın önü: far yuvası parıltıyı kesmesin
+      this.head = w.light({ x: this.x, y: this.y + 0.9, z: zf, kind: this.kind, range: 14, angle: 0.28, color: 0xfff0c8, intensity: 60, volume: 0.32, glowSize: 1.1, harmBoy: false, burnShadow: false, scareHound: false });
       this.tail = w.light({ x: this.x, y: this.y + 0.9, z: this.z + 0.6, kind: 'soft', point: true, range: 3, color: 0xff2a10, intensity: 2, volume: false, glowSize: 0.5 });
     }
     this._eng = w.audio.loop('truck_engine', { x: this.x, y: this.y });
@@ -168,9 +169,9 @@ export class Truck {
   driveTo(x, speed = 6) { return new Promise(res => { this.target = { x, speed, res }; }); }
   sync() {
     this.mesh.position.set(this.x, this.y, this.z);
-    this.mesh.rotation.y = this.yawBase + (this.facing > 0 ? 0 : Math.PI);
+    this.mesh.rotation.y = this.yawBase + (this.facing > 0 ? Math.PI : 0); // modelin kabini +x'e (gidiş yönüne) baksın: far kabinden çıksın, kasanın arkasından değil
     if (this.head) {
-      const half = this.len * 0.48;
+      const half = this.len * 0.5 + 0.06; // far parıltısı tamponun önünde: gövde parıltıdan kare kesmesin
       this.head.x = this.x + this.facing * half; this.head.y = this.y + 0.95; this.head.dir = this.facing > 0 ? -0.06 : Math.PI + 0.06;
       this.tail.x = this.x - this.facing * half; this.tail.y = this.y + 0.9;
     }

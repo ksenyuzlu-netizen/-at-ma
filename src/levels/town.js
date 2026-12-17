@@ -5,6 +5,14 @@ import * as THREE from 'three';
 import { Hunter, Worker } from '../entities/creatures.js';
 import { Crate, Lever, Door } from '../entities/objects.js';
 import { factoryHorizon, photo, cpTrigger, wall, after, when, rng } from './kit.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+// Yumuşak ışık lekesi dokusu (pencere ışığı duvara sızar, kapı lambası)
+function spillTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 
 const STREET = '#77746d';
 
@@ -32,28 +40,60 @@ export const TOWN = {
     };
 
     // ---------------- Zemin + cepheler ----------------
-    w.ground(-12, 215, 0, { mat: 'concrete', tex: 'concrete', color: STREET, front: 3.5 });
+    w.ground(-40, 215, 0, { mat: 'concrete', tex: 'concrete', color: STREET, front: 3.5 }); // sokak duvarın ötesinde de sürer (bölüm başında boşluk görünmesin)
     wall(w, -11.5);
     // arka plan evleri (iki sıra) + pencerelerde nabız gibi atan ışıklar
     const winMat = new THREE.MeshBasicMaterial({ color: 0xffc070, transparent: true, opacity: 0.6, fog: true });
     f.winMat = winMat;
     const winGeo = new THREE.PlaneGeometry(0.5, 0.72);
     const winDark = new THREE.MeshBasicMaterial({ color: 0x28313d, fog: true });
-    for (let x = -10; x < 215; x += 7 + R() * 3) {
+    // cephe ayrıntıları tek seferde birleştirilir (iPhone'da çizim çağrısı az kalsın): çerçeve/denizlik, kapı, yağmur borusu
+    const trimG = [], doorG = [], spills = [], bulbs = [];
+    const box = (arr, x, y, z, sx, sy, sz) => { const g = new THREE.BoxGeometry(sx, sy, sz); g.translate(x, y, z); arr.push(g); };
+    for (let x = -36; x < 215; x += 7 + R() * 3) {
       const tall = 7 + R() * 5;
-      w.prop(R() < 0.5 ? 'house' : 'house2', x, 0, -5.5 - R() * 1.5, { height: tall, rotY: (R() - 0.5) * 0.12, dark: 0.55 });
+      w.prop(R() < 0.5 ? 'house' : 'house2', x, 0, -5.5 - R() * 1.5, { height: tall, rotY: (R() - 0.5) * 0.12, dark: 0.62, glow: 0x4a5463, glowI: 0.2 });
       // pencere ızgarası: çoğu karanlık, bazıları nabızla yanar
       const cols = 2 + Math.floor(R() * 2), rows = 2 + Math.floor(R() * 2), wx0 = x - (cols - 1) * 0.65;
       for (let ci = 0; ci < cols; ci++) for (let ri = 0; ri < rows; ri++) {
         const lit = R() < 0.4;
         const m = new THREE.Mesh(winGeo, lit ? winMat : winDark);
-        m.position.set(wx0 + ci * 1.3, tall * 0.3 + ri * 1.25, -3.9 - R() * 0.05); w.scene.add(m);
+        const px = wx0 + ci * 1.3, py = tall * 0.3 + ri * 1.25, pz = -3.9 - R() * 0.05;
+        m.position.set(px, py, pz); w.scene.add(m);
+        // çerçeve + haç + taş denizlik
+        box(trimG, px, py + 0.39, pz + 0.03, 0.62, 0.06, 0.08); box(trimG, px, py - 0.39, pz + 0.05, 0.7, 0.07, 0.16);
+        box(trimG, px - 0.28, py, pz + 0.03, 0.06, 0.78, 0.08); box(trimG, px + 0.28, py, pz + 0.03, 0.06, 0.78, 0.08);
+        box(trimG, px, py + 0.08, pz + 0.02, 0.5, 0.035, 0.04); box(trimG, px, py, pz + 0.02, 0.035, 0.72, 0.04);
+        if (lit) spills.push([px, py - 0.1, pz + 0.06, 1.9]);
       }
+      // sokak kapısı (girintili) + bazılarının üstünde küçük lamba
+      const dx = x + (R() < 0.5 ? -1 : 1) * (0.6 + R() * 0.9);
+      box(doorG, dx, 1.0, -3.92, 0.95, 2.0, 0.06);
+      box(trimG, dx, 2.06, -3.86, 1.15, 0.12, 0.14); box(trimG, dx - 0.53, 1.0, -3.86, 0.1, 2.1, 0.12); box(trimG, dx + 0.53, 1.0, -3.86, 0.1, 2.1, 0.12);
+      box(trimG, dx, 0.06, -3.7, 1.3, 0.12, 0.5); // basamak
+      if (R() < 0.45) { box(trimG, dx, 2.35, -3.82, 0.12, 0.16, 0.12); bulbs.push([dx, 2.3, -3.7]); }
+      // yağmur borusu
+      const gx = x + (R() < 0.5 ? -1 : 1) * (2.0 + R() * 0.6);
+      box(trimG, gx, tall * 0.5, -3.85, 0.09, tall * 0.98, 0.09);
     }
+    { const tm = new THREE.Mesh(mergeGeometries(trimG), new THREE.MeshStandardMaterial({ color: 0x3e3b38, roughness: 0.9, emissive: 0x2a2f36, emissiveIntensity: 0.5 }));
+      tm.receiveShadow = true; w.scene.add(tm);
+      const dm = new THREE.Mesh(mergeGeometries(doorG), w.mat('wood', '#2b211a', [1, 2])); w.scene.add(dm);
+      // pencere ışığının duvara sızması ve kapı lambaları: tek örnekli (instanced) toplu çizim
+      const st = spillTex(), q = new THREE.PlaneGeometry(1, 1), d = new THREE.Object3D();
+      const sm = new THREE.MeshBasicMaterial({ map: st, color: 0xffb060, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
+      const im = new THREE.InstancedMesh(q, sm, spills.length);
+      spills.forEach(([x, y, z, s], i) => { d.position.set(x, y, z); d.scale.set(s, s * 1.15, 1); d.updateMatrix(); im.setMatrixAt(i, d.matrix); });
+      im.renderOrder = 6; w.scene.add(im); f.spillMat = sm;
+      const bm = new THREE.MeshBasicMaterial({ map: st, color: 0xffc888, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
+      const ib = new THREE.InstancedMesh(q, bm, bulbs.length), pm = bm.clone(); pm.opacity = 0.2;
+      const ip = new THREE.InstancedMesh(q, pm, bulbs.length);
+      bulbs.forEach(([x, y, z], i) => { d.position.set(x, y, z); d.scale.set(0.5, 0.5, 1); d.updateMatrix(); ib.setMatrixAt(i, d.matrix); d.position.set(x, 1.5, z - 0.1); d.scale.set(2.4, 2.6, 1); d.updateMatrix(); ip.setMatrixAt(i, d.matrix); });
+      ib.renderOrder = ip.renderOrder = 6; w.scene.add(ib, ip); }
     // arka sıra: koyu siluet evler + seyrek yanan pencereler (boşluklar düz gri duvar gibi görünmesin)
     const winFar = new THREE.MeshBasicMaterial({ color: 0xd8a860, fog: true });
     const winGeoF = new THREE.PlaneGeometry(0.6, 0.85);
-    for (let x = -10; x < 230; x += 9 + R() * 4) {
+    for (let x = -40; x < 230; x += 9 + R() * 4) {
       const z = -16 - R() * 4, hgt = 12 + R() * 6;
       w.prop(R() < 0.5 ? 'house' : 'house2', x, 0, z, { height: hgt, dark: 0.22, castShadow: false });
       for (let k = 0; k < 4; k++) {
@@ -70,6 +110,7 @@ export const TOWN = {
       const ph = (ww.time * PULSE) % 1; const beat = Math.exp(-ph * 7) + 0.6 * (ph > 0.22 ? Math.exp(-(ph - 0.22) * 9) : 0);
       const fade = 1 - Math.min(0.55, Math.max(0, (ww.boy?.x ?? 0) / 330));
       winMat.opacity = (0.3 + 0.6 * Math.min(1, beat)) * fade;
+      if (f.spillMat) f.spillMat.opacity = winMat.opacity * 0.28;
       for (const L of f.lamps) L.intensity = 34 * fade;
     });
     // afişler (piktogram propaganda)
@@ -169,8 +210,8 @@ export const TOWN = {
     w.block(113, 3.5, 9, 0.5, { glow: 0x8c98a8, glowI: 1.9, mat: 'wood', tex: 'wood', color: '#3b3028', depth: 4, front: 0.8 });
     w.block(113, 0, 9, 3.5, { glow: 0x8c98a8, glowI: 1.9, mat: 'concrete', tex: 'brick', color: '#4e4039', depth: 4, front: 0.6 });
     w.block(124.2, 0, 8.5, 4.4, { glow: 0x8c98a8, glowI: 1.9, mat: 'concrete', tex: 'brick', color: '#463a34', depth: 4, front: 0.6 });
-    w.block(127.6, 4.4, 1.0, 1.6, { glow: 0x8c98a8, glowI: 1.9, mat: 'concrete', tex: 'brick', color: '#3a302b', depth: 1, front: 0.4 }); // baca
-    photo(w, 128.1, 6.0, 2);
+    w.block(127.6, 4.4, 1.0, 2.85, { glow: 0x8c98a8, glowI: 1.9, mat: 'concrete', tex: 'brick', color: '#3a302b', depth: 1, front: 0.4 }); // baca
+    photo(w, 128.1, 7.25, 2); // baca yüksek: parçaya ancak kutuyla ulaşılır
     w.add(new Crate(130.5, 4.4, { w: 1.0, h: 1.0 }));
     w.block(134.5, 0, 9, 5.6, { glow: 0x8c98a8, glowI: 1.9, mat: 'concrete', tex: 'brick', color: '#4e4039', depth: 4, front: 0.6 });
     // aşağıda devriye gezen avcı (çatıdan düşersen)
@@ -187,7 +228,7 @@ export const TOWN = {
       const halo = new THREE.Mesh(new THREE.PlaneGeometry(90, 34), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending, opacity: 0.3 }));
       halo.position.set(140, 10, -70); halo.renderOrder = -5; w.scene.add(halo);
       const edgeM = new THREE.MeshBasicMaterial({ color: 0x525b66 }), topM = new THREE.MeshBasicMaterial({ color: 0x2b2d31 });
-      for (const [x, top, wd, front] of [[113, 4.0, 9, 0.8], [124.2, 4.4, 8.5, 0.6], [127.6, 6.0, 1.0, 0.4], [134.5, 5.6, 9, 0.6], [146.5, 4.2, 10, 0.6], [160, 2.0, 4, 0.6]]) {
+      for (const [x, top, wd, front] of [[113, 4.0, 9, 0.8], [124.2, 4.4, 8.5, 0.6], [127.6, 7.25, 1.0, 0.4], [134.5, 5.6, 9, 0.6], [146.5, 4.2, 10, 0.6], [160, 2.0, 4, 0.6]]) {
         w.deco(x + wd / 2, top - 0.025, front + 0.005, wd, 0.05, 0.05, { material: edgeM, castShadow: false });
         w.deco(x + wd / 2, top + 0.004, front - 1.2, wd - 0.02, 0.01, 2.4, { material: topM, castShadow: false });
         for (const ex of [x, x + wd]) w.deco(ex, top - 0.6, front + 0.005, 0.04, 1.2, 0.04, { material: edgeM, castShadow: false });

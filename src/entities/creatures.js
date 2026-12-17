@@ -43,6 +43,9 @@ export class ShadowSelf extends Actor {
   }
   init(w) {
     super.init(w); this.world = w;
+    // yüzü duvara dönükken ayrılırsa gölge duvarın içinde doğmasın: boş olan yana/çocuğun yerine al
+    const fits = x => boxFree({ x: x - this.w / 2, y: this.y + 0.02, w: this.w, h: this.h }, w.solids, s => !s.oneWay && !s.grate);
+    if (!fits(this.x)) { const alt = [this.boy.x - this.boy.facing * 0.35, this.boy.x].find(fits); if (alt !== undefined) this.x = alt; }
     this.mat.userData.u.dissolve.value = 1;
     w.tween(this.mat.userData.u.dissolve, 'value', 0, 0.45, 'out');
     this._whisper = w.audio.loop('whisper', { x: this.x, y: this.y });

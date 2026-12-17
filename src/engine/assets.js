@@ -115,13 +115,15 @@ export function instance(n, opts = {}) {
   holder.add(obj);
   holder.userData.model = obj;
   holder.userData.size = size.clone().multiplyScalar(s);
-  if (opts.tint || opts.dark != null) {
+  if (opts.tint || opts.dark != null || opts.glow) {
     obj.traverse(o => {
       if (!o.isMesh) return;
       o.material = o.material.clone();
       if (opts.tint) o.material.color = new THREE.Color(opts.tint);
       if (opts.dark != null) o.material.color.multiplyScalar(opts.dark);
       if (opts.noMap) o.material.map = null;
+      // karanlık sahnede dokusu okunsun diye hafif kendi-ışığı (ay ışığı gibi soğuk)
+      if (opts.glow && o.material.emissive) { o.material.emissive = new THREE.Color(opts.glow); o.material.emissiveMap = o.material.map || null; o.material.emissiveIntensity = opts.glowI ?? 0.4; }
     });
   }
   if (opts.shadow === false) obj.traverse(o => { if (o.isMesh) o.castShadow = false; });

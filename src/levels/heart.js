@@ -25,7 +25,7 @@ export const HEART = {
     const R = rng(44);
     w.killY = -20;
     // ---------------- Kabuk ----------------
-    w.ground(-12, 175, 0, { mat: 'concrete', tex: 'concrete', color: '#4c5256' });
+    w.ground(-40, 175, 0, { mat: 'concrete', tex: 'concrete', color: '#4c5256' }); // bölüm kenarında boşluk görünmesin
     wall(w, -11.5); wall(w, 172);
     w.deco(30, 5.5, -4.2, 90, 11, 0.4, { tex: 'concrete', color: '#3b4247', rep: [24, 3] }); // arşiv arka duvarı
     w.deco(30, 7.2, -1.5, 90, 0.4, 6, { tex: 'concrete', color: '#1e2226', castShadow: false });   // alçak tavan
@@ -49,9 +49,9 @@ export const HEART = {
     // tırmanma: dolap duvarı + kutu
     w.block(12, 0, 3.2, 1.55, { mat: 'metal', tex: 'metal', color: '#4a5056', depth: 1.4, front: 0.6 });
     w.prop('cabinet', 13.6, 1.55, -0.2, { height: 1.2, castShadow: false });
-    w.block(21.5, 0, 1.1, 2.3, { mat: 'metal', tex: 'metal', color: '#4a5056', depth: 1.4, front: 0.6 });
+    w.block(21.5, 0, 1.1, 2.85, { mat: 'metal', tex: 'metal', color: '#4a5056', depth: 1.4, front: 0.6 });
     w.add(new Crate(18.5, 0));
-    photo(w, 22.0, 2.3, 4);
+    photo(w, 22.0, 2.85, 4);
     // tavandan kavanoz rayı: kurdeleli kavanoz sağa doğru gider (yolculuğun amacı görünür)
     w.deco(80, 6.2, -1.2, 180, 0.08, 0.08, { color: '#2a2e32', castShadow: false });
     f.railJar = w.add(new Jar(cp === 0 ? 4 : 160, 5.4, -1.2, { ribbon: true, height: 0.5, glow: 0xffa040 }));
@@ -126,6 +126,12 @@ export const HEART = {
     f.baitL = w.light({ x: 128, y: 8, z: -0.6, dir: -Math.PI / 2, angle: 0.13, range: 9, kind: 'soft', color: 0xffe8c0, intensity: 60, volume: 0.4, glowSize: 0.01, burnShadow: false });
     f.baitL.coneIntensity = 0.35;
     w.trigger(126.2, -1, 0.5, 6, () => trapScene(w, game));
+    // salona girince kamera geri çekilip yukarı bakar: tepedeki dev çekirdek kadrajın üstünde kesik bir disk gibi kalmasın
+    w.updaters.push((dt, ww) => {
+      const cam = ww.camera, bx = ww.boy?.x ?? 0;
+      const k = Math.max(0, Math.min(1, (bx - 111) / 5)) * (bx < 131 ? 1 : 0);
+      cam.distTarget = 11 + 6.5 * k; cam.offset.y = 0.9 + 3.2 * k;
+    });
 
     return {
       at: HEART.checkpoints[cp],

@@ -104,9 +104,12 @@ export function makeTexture(kind, opts = {}) {
     valueNoise(ctx, S, S, 40, 34, r); valueNoise(ctx, S, S, 5, 12, r);
     for (let i = 0; i < 18; i++) { ctx.fillStyle = `rgba(0,0,0,${0.05 + r() * 0.1})`; ctx.beginPath(); ctx.ellipse(r() * S, r() * S, 4 + r() * 20, 3 + r() * 12, r() * 3, 0, 7); ctx.fill(); }
   } else if (kind === 'wallpaper') {
-    for (let x = 0; x < S; x += 16) { ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.fillRect(x, 0, 6, S); }
-    for (let y = 0; y < S; y += 32) for (let x = 0; x < S; x += 32) { ctx.fillStyle = 'rgba(255,255,255,.05)'; ctx.beginPath(); ctx.arc(x + (y % 64 ? 16 : 0), y, 4, 0, 7); ctx.fill(); }
-    valueNoise(ctx, S, S, 30, 26, r);
+    // şeritler yumuşak kenarlı ve düşük kontrastlı: güçlü ışıkta (mum) doygun bölge şerit şerit basamaklanmasın
+    for (let x = 0; x < S; x += 16) { const g = ctx.createLinearGradient(x - 2, 0, x + 8, 0); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,.045)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(x - 2, 0, 10, S); }
+    for (let y = 0; y < S; y += 32) for (let x = 0; x < S; x += 32) { ctx.fillStyle = 'rgba(255,255,255,.025)'; ctx.beginPath(); ctx.arc(x + (y % 64 ? 16 : 0), y, 4, 0, 7); ctx.fill(); }
+    // iri kare hücreli gürültü mum ışığında blok blok görünüyordu: hafif, çok katmanlı, yumuşak lekeler
+    valueNoise(ctx, S, S, 64, 9, r); valueNoise(ctx, S, S, 16, 7, r); valueNoise(ctx, S, S, 4, 5, r);
+    for (let i = 0; i < 14; i++) { const gx = r() * S, gy = r() * S, rr = 18 + r() * 40, g = ctx.createRadialGradient(gx, gy, 0, gx, gy, rr); g.addColorStop(0, `rgba(0,0,0,${0.06 + r() * 0.08})`); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(gx - rr, gy - rr, rr * 2, rr * 2); }
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;

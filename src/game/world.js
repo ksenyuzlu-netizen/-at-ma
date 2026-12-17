@@ -135,7 +135,8 @@ export class World {
 
   // Görsel kutu (çarpışmasız)
   deco(x, y, z, w, h, d, o = {}) {
-    const mm = o.material || this.mat(o.tex || 'concrete', o.color || '#3b3f44', o.rep || [Math.max(1, w / 2), Math.max(1, h / 2)]);
+    let mm = o.material || this.mat(o.tex || 'concrete', o.color || '#3b3f44', o.rep || [Math.max(1, w / 2), Math.max(1, h / 2)]);
+    if (o.glow && !o.material) { mm = mm.clone(); mm.emissive = new THREE.Color(o.glow); mm.emissiveMap = mm.map; mm.emissiveIntensity = o.glowI ?? 0.5; } // karanlıkta dümdüz siyah delik gibi görünmesin
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mm);
     m.position.set(x, y, z); m.castShadow = o.castShadow ?? true; m.receiveShadow = true;
     if (o.rotY) m.rotation.y = o.rotY; if (o.rotZ) m.rotation.z = o.rotZ;
@@ -266,6 +267,13 @@ export class World {
         L.cone.rotation.set(0, 0, 0);
         L.cone.lookAt(L.x + Math.cos(L.dir), L.y + Math.sin(L.dir), L.z);
         L.cone.material.uniforms.intensity.value = (L.coneIntensity ?? 0.35) * L.level;
+        // huzmenin vurduğu zeminin yüksekliği (yumuşak bitiş için)
+        if (!L._fT || (L._fT -= dt) <= 0) {
+          L._fT = 0.25;
+          const ex = L.x + Math.cos(L.dir) * L.range * 0.5; let fy = -1e4;
+          for (const s of this.solids) if (s.enabled !== false && !s.oneWay && ex >= s.x && ex <= s.x + s.w && s.y + s.h <= L.y + 0.05 && s.y + s.h > fy) fy = s.y + s.h;
+          L.cone.material.uniforms.floorY.value = fy;
+        }
       }
       if (L.sprite) { L.sprite.position.set(L.x, L.y, L.z + 0.05); L.sprite.material.opacity = L.level; }
     }

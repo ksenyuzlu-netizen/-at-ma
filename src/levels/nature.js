@@ -67,7 +67,7 @@ export class Terrain {
       return p + (amb - p) * b;
     }
     const d = z - STRIP, b = smooth(0, 2.2, d);
-    const front = Math.min(p, this._arr(this._min, x)) - d * 0.2 + (n2(x * 0.5, z * 0.8) - 0.5) * 0.18;
+    const front = Math.min(this._arr(this._min, x) * 0.5 + this._arr(this._blur, x) * 0.5, p + 0.35 * smooth(0, 3, d) + 9 * smooth(2.4, 3.4, d)) - d * 0.2 // basamak önünde dik duvar yerine yamaç (sert dikey ek yeri olmasın) + (n2(x * 0.5, z * 0.8) - 0.5) * 0.18;
     return p + (front - p) * b;
   }
 
@@ -95,7 +95,11 @@ export class Terrain {
     const xsSet = new Set();
     for (let x = this.x0; x <= this.x1; x += 0.25) xsSet.add(+x.toFixed(3));
     for (const s of this.segs) for (const e of [s.x0, s.x1]) for (const dx of [-0.012, 0.012]) xsSet.add(+(e + dx).toFixed(3));
+    const edgeL = [...new Set(this.segs.flatMap(s => [s.x0, s.x1]))];
+    // basamak kenarına çok yakın ızgara sütunlarını at: kenar sütunları önde girintili çıkıntılı kaydırılabilsin (katlanma olmasın)
+    for (const x of [...xsSet]) if (edgeL.some(e => Math.abs(x - e) > 0.02 && Math.abs(x - e) < 0.2)) xsSet.delete(x);
     const xs = [...xsSet].filter(x => x >= this.x0 && x <= this.x1).sort((a, b) => a - b);
+    const edgeOf = x => { for (const e of edgeL) if (Math.abs(x - e) < 0.02) return e; return null; };
     const zs = [];
     for (let z = zFront; z > 2.4; z -= 0.6) zs.push(z);
     for (let z = 2.4; z >= -3.0; z -= 0.3) zs.push(+z.toFixed(2));
@@ -107,6 +111,9 @@ export class Terrain {
     const n = this.n;
     let k = 0;
     const put = (x, y, z) => {
+      // basamak kenarı oyun şeridinin önünde/arkasında cetvel gibi düz bir dikey çizgi olmasın: kayalık girinti
+      const e = edgeOf(x);
+      if (e !== null) { const a = smooth(STRIP, STRIP + 0.9, Math.abs(z)); x += ((this.n2(e * 3.1, z * 1.3) - 0.5) * 0.26 + (this.n(e * 1.7, z * 3.7) - 0.5) * 0.08) * a; }
       pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
       uv[k * 2] = (x + y * 0.5) / rep; uv[k * 2 + 1] = (z + y) / rep;
       k++;
@@ -138,6 +145,19 @@ export class Terrain {
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     const tex = makeTexture('forest', { color, size: texSize });
     const m = new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 0.97, metalness: 0 });
+    // üç yönlü doku: dik basamak/yamaç yüzlerinde doku uzayıp çizgi çizgi görünmesin
+    m.onBeforeCompile = sh => {
+      sh.uniforms.triRep = { value: 1 / rep };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriP; varying vec3 vTriN;')
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvTriP = (modelMatrix * vec4(transformed, 1.0)).xyz; vTriN = normalize(mat3(modelMatrix) * objectNormal);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTriP; varying vec3 vTriN; uniform float triRep;')
+        .replace('#include <map_fragment>', `
+          vec3 tbw = pow(abs(normalize(vTriN)), vec3(4.0)); tbw /= (tbw.x + tbw.y + tbw.z);
+          vec4 tX = texture2D(map, vec2(vTriP.z, vTriP.y) * triRep);
+          vec4 tY = texture2D(map, vec2(vTriP.x, vTriP.z) * triRep);
+          vec4 tZ = texture2D(map, vec2(vTriP.x, vTriP.y) * triRep);
+          diffuseColor *= tX * tbw.x + tY * tbw.y + tZ * tbw.z;`);
+    };
     const mesh = new THREE.Mesh(g, m);
     mesh.receiveShadow = true; mesh.castShadow = false;
     this.w.scene.add(mesh); this.mesh = mesh;

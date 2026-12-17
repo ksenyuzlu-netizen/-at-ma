@@ -161,7 +161,7 @@ export const FOREST = {
       at: FOREST.checkpoints[cp],
       onStart: (ww) => {
         ww.camera.bounds.minX = -11;
-        if (cp === 0) intro(ww, game);
+        if (cp === 0 && !game.replay) intro(ww, game);
         if (cp >= 4) pulseShadowButton(game, true);
       },
     };

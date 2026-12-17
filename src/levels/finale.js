@@ -44,7 +44,7 @@ export const FINALE = {
     for (const [i, x] of covers.entries()) {
       w.block(x, 0, 0.9, i % 2 ? 1.45 : 1.3, { mat: 'metal', tex: 'metal', color: '#3c434b', depth: 1.4, front: 0.7 });
     }
-    f.pulse = 0; f.pulseOn = cp === 0; f.t = 2.5;
+    f.pulse = 0; f.pulseOn = cp === 0; f.t = 6; // ilk çekişten önce oyuncuya siperlere ulaşacak zaman
     f.windLoop = w.audio.loop('wind_gust', { x: 0, y: 2 });
     f.windLoop.setGain(0.15);
     w.updaters.push((dt, ww) => {
@@ -53,7 +53,7 @@ export const FINALE = {
       // döngü: 3.6 sn sakin → 0.9 sn uyarı → 2.2 sn emme
       if (f.t <= 0) { f.phase = f.phase === 'pull' ? 'calm' : f.phase === 'warn' ? 'pull' : 'warn'; f.t = f.phase === 'calm' ? 3.6 : f.phase === 'warn' ? 0.9 : 2.2;
         if (f.phase === 'warn') { ww.audio.sfx('heartbeat_single', { x: ww.boy.x, y: 2 }); ww.camera.shake(0.08, 0.9); }
-        if (f.phase === 'pull') { ww.audio.sfx('whoosh', { x: ww.boy.x - 4, y: 2 }); ww.camera.shake(0.22, 2.2); } }
+        if (f.phase === 'pull') { f.pullN = (f.pullN || 0) + 1; ww.audio.sfx('whoosh', { x: ww.boy.x - 4, y: 2 }); ww.camera.shake(0.22, 2.2); } }
       const target = f.phase === 'pull' ? 1 : f.phase === 'warn' ? 0.15 : 0;
       f.pulse += (target - f.pulse) * Math.min(1, dt * 5);
       f.windLoop.setGain(0.15 + f.pulse * 0.85, 0.2); f.windLoop.setPos(ww.boy.x - 3, 2);
@@ -65,7 +65,7 @@ export const FINALE = {
         if (!sheltered && !b.hang) {
           moveBody(b, -5.2 * f.pulse * dt, 0, ww.solids);
           b.fear = Math.min(1, (b.fear || 0) + dt * 2);
-          if (b.x < 1.0) { b.kill('fall'); }
+          if (b.x < 1.0) { if (f.pullN === 1) b.x = 1.0; else b.kill('fall'); } // ilk çekiş öldürmez: kenara kadar sürükler, uyarır
         } else if (sheltered) b.fear = Math.min(1, (b.fear || 0) + dt * 0.5);
       }
     });
@@ -110,7 +110,7 @@ export const FINALE = {
       onStart: (ww) => {
         ww.camera.bounds.minX = -4; ww.camera.bounds.maxX = 84;
         game.renderer.post.flash = 1; ww.tween(game.renderer.post, 'flash', 0, 3);
-        if (cp === 0) intro(ww, game);
+        if (cp === 0 && !game.replay) intro(ww, game);
       },
     };
   },
@@ -127,7 +127,7 @@ async function intro(w, game) {
     c.camTo({ x: 16, y: 3, dist: 16, height: 0.8, k: 0.5, fov: 38 });
     await c.wait(2.6);
   }, { letterbox: true });
-  f.pulseOn = true; f.phase = 'calm'; f.t = 2.5;
+  f.pulseOn = true; f.phase = 'calm'; f.t = 6;
   game.checkpoint(0);
 }
 

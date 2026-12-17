@@ -66,7 +66,7 @@ export class Input {
     };
     for (const k of Object.keys(this.btn)) bindBtn(this.btn[k], k);
 
-    // Sol yarı: görünmez sanal analog. Sağ yarıda boş yere dokunmak = zıpla.
+    // Sol yarı: görünmez sanal analog. Sağ yarı: zıpla/tut/gölge butonları (boş yere dokunmak yalnızca "herhangi bir tuş" sayılır).
     const t = this._touch;
     const surface = document.getElementById('game');
     surface.addEventListener('pointerdown', e => {

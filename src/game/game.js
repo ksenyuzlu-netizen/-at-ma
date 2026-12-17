@@ -53,6 +53,8 @@ export class Game {
     this.audio.resetScene?.();
     // önceki sahnede yarım kalan sinematik girdiyi kilitli bırakmasın (yeniden başlatma, menü, sinematikte ölüm)
     this.director.running = 0; this.input.locked = false; this.input.setTouchVisible?.(true);
+    // aynı bölüm/kontrol noktası tekrar yükleniyorsa (ölüm, yeniden başlat) kısa giriş sinematiği tekrar oynamasın
+    const key = (L.id || L.name) + ':' + cp; this.replay = this._lastKey === key; this._lastKey = key;
     this.level = L;
     this._dying = false;
     const w = this.world = new World(this);

@@ -126,7 +126,7 @@ export const HEART = {
 
     return {
       at: HEART.checkpoints[cp],
-      onStart: (ww) => { ww.camera.bounds.minX = -9; if (cp === 0) intro(ww, game); },
+      onStart: (ww) => { ww.camera.bounds.minX = -9; if (cp === 0 && !game.replay) intro(ww, game); },
     };
   },
 };

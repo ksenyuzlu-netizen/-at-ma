@@ -76,7 +76,9 @@ export async function loadAll(onProgress) {
             o.frustumCulled = true;
           }
         });
-        for (const c of g.animations) stripRootMotion(c, !['climb', 'die', 'collapse', 'kneel', 'fall', 'lie'].includes(c.name));
+        // dikey kök hareketi korunur: yığılma/ölüm gövdeyi gerçekten yere indirir (havada yatmaz).
+        // 'kneel' istisna: kneelHold() pozu, kalça diz çökme yüksekliğine (ilk kare) sabitlenerek ayarlandı.
+        for (const c of g.animations) stripRootMotion(c, c.name !== 'kneel');
         // modelin taban/yükseklik bilgisi
         const box = new THREE.Box3().setFromObject(g.scene);
         store.set(n, { scene: g.scene, clips: g.animations, box, skinned: g.animations.length > 0 });

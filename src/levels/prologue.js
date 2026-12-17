@@ -243,11 +243,25 @@ async function truckArrives(w, game) {
     c.camTo({ x: 4.2, y: 1.3, dist: 7.2, height: 0.3, k: 0.9, fov: 32 });
     await c.wait(1.0);
     // kâğıttaki fotoğraf — yakın plan
+    // fotoğraf avcının boştaki (sağ) elinde: kâğıt havada asılı durmasın
     const paper = w.picture('boyphoto', h1.x - 0.42, 1.32, 0.42, 0.34, 0.345);
     paper.material.emissive = new THREE.Color(0x222018);
+    const backing = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.39), new THREE.MeshStandardMaterial({ color: 0xcfc6b0, roughness: 1 }));
+    backing.position.z = -0.003; paper.add(backing);
+    const hold = new THREE.Vector3();
+    const holdFn = () => {
+      h1.reachHand('Right', h1.x - 0.4, 1.28, 0.34, 1);
+      h1.handPos('Right', hold);
+      // parmaklar kâğıdın sağ alt köşesini önden kavrar (yüzü kapatmasın)
+      paper.position.set(hold.x - 0.1, hold.y + 0.19, hold.z - 0.02);
+      paper.rotation.z = -0.05;
+    };
+    w.updaters.push(holdFn); holdFn();
     c.sfx('paper', { x: h1.x, y: 1.3 });
-    c.camTo({ x: h1.x - 0.42, y: 1.32, z: 0.42, dist: 1.05, height: 0.02, k: 2.6, fov: 30 });
+    c.camTo({ x: paper.position.x + 0.04, y: paper.position.y - 0.02, z: paper.position.z, dist: 1.2, height: 0.02, k: 2.6, fov: 30 });
     await c.wait(2.8);
+    { const i = w.updaters.indexOf(holdFn); if (i >= 0) w.updaters.splice(i, 1); }
+    paper.parent?.remove(paper);
     c.camTo({ x: 4.0, y: 1.2, dist: 7.0, height: 0.3, k: 2.2, fov: 32 });
     // fener çocuğa döner
     const boy = w.boy;

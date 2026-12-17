@@ -250,6 +250,8 @@ export class World {
     };
     if (o.volume !== false && !L.point) {
       L.cone = makeLightCone({ length: L.range, angle: L.angle, color: L.color, intensity: o.volume ?? 0.35 });
+      // tasarlanan hacim yoğunluğu kullanılsın (önceden hep 0.35'e eziliyordu: kapıdan sızan ışık katı bir mercek gibiydi)
+      if (typeof o.volume === 'number') L.coneIntensity = Math.min(0.35, o.volume);
       this.scene.add(L.cone);
     }
     if (o.glow !== false) {

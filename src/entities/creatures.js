@@ -5,6 +5,18 @@ import { BreathRig } from './breathing.js';
 import { moveBody, boxFree, bodyBox, overlap, segmentBlocked } from '../engine/physics.js';
 import { makeInkMaterial, applyMaterial } from '../engine/fx.js';
 import { instance } from '../engine/assets.js';
+import { softDot } from '../engine/textures.js';
+
+// Bir noktanın hemen altındaki katı: NPC adım sesleri kendi zeminlerini sorsun (bölümün varsayılan yüzeyi değil)
+export function groundUnder(w, x, y) {
+  let best = null, bd = 0.25;
+  for (const s of w.solids) {
+    if (s.enabled === false || x < s.x || x > s.x + s.w) continue;
+    const d = Math.abs(s.y + s.h - y);
+    if (d < bd) { bd = d; best = s; }
+  }
+  return best;
+}
 
 const GRAV = 19;
 const _hp = new THREE.Vector3();
@@ -46,11 +58,32 @@ export class ShadowSelf extends Actor {
     this.mat = makeInkMaterial({ opacity: 0.93, wobble: 0.025 });
     applyMaterial(this.holder, this.mat);
     this.holder.userData.model.scale.z *= 0.35;
+    this._makeRim();
     this.possessing = null;
     this.climbing = false;
   }
+  // Karanlık sokakta seçilsin: ince, soğuk renkli bir kenar çizgisi (geri yüzleri biraz şişirilmiş kabuk) ve
+  // ayaklarının altında küçük, yumuşak bir leke. Yana dönünce ince bir direk gibi kayboluyordu.
+  _makeRim() {
+    const m = this.rimMat = new THREE.MeshBasicMaterial({ color: 0x8ea3c6, transparent: true, opacity: 0.2, side: THREE.BackSide, depthWrite: false, fog: false });
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `
+        #ifdef USE_SKINNING
+          vec3 rimN = normalize(objectNormal);
+        #else
+          vec3 rimN = normalize(normal);
+        #endif
+        transformed += rimN * 0.034 / max(0.001, length(modelMatrix[0].xyz));
+        #include <project_vertex>`);
+    };
+    const meshes = []; this.holder.traverse(o => { if (o.isMesh) meshes.push(o); });
+    // kabuk gövdeden ÖNCE çizilir: gövde (neredeyse opak) içini örter, yalnızca dış kenar halkası kalır
+    for (const o of meshes) { const r = o.clone(false); r.material = m; r.renderOrder = -1; r.castShadow = false; o.parent.add(r); }
+  }
   init(w) {
     super.init(w); this.world = w;
+    this.foot = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.3), new THREE.MeshBasicMaterial({ map: softDot(64), color: 0x9fb4d8, transparent: true, opacity: 0.0, depthWrite: false, fog: false }));
+    this.foot.rotation.x = -Math.PI / 2; w.scene.add(this.foot);
     // yüzü duvara dönükken ayrılırsa gölge duvarın içinde doğmasın: boş olan yana/çocuğun yerine al
     const fits = x => boxFree({ x: x - this.w / 2, y: this.y + 0.02, w: this.w, h: this.h }, w.solids, s => !s.oneWay && !s.grate);
     if (!fits(this.x)) { const alt = [this.boy.x - this.boy.facing * 0.35, this.boy.x].find(fits); if (alt !== undefined) this.x = alt; }
@@ -59,7 +92,12 @@ export class ShadowSelf extends Actor {
     this._whisper = w.audio.loop('whisper', { x: this.x, y: this.y });
     w.burst.emit(this.boy.x, this.boy.y + 0.6, 0.1, 40, { color: 0x000000, speed: 2.5, up: 0.8, life: 0.9, gravity: 1 });
   }
-  dispose() { super.dispose(); this._whisper?.stop(0.4); }
+  dispose() { super.dispose(); this._whisper?.stop(0.4); this.foot?.parent?.remove(this.foot); }
+  _rimSync(dt) {
+    const vis = this.holder.visible && !this.returning, k = 1 - Math.min(1, this.mat.userData.u.dissolve.value);
+    this.rimMat.opacity = 0.2 * k;
+    if (this.foot) { const t = vis && this.onGround ? 0.3 * k : 0; const fm = this.foot.material; fm.opacity += (t - fm.opacity) * Math.min(1, dt * 10); this.foot.position.set(this.x, this.y + 0.015, 0.05); this.foot.visible = fm.opacity > 0.01; }
+  }
 
   burn() {
     if (this.returning) return;
@@ -104,9 +142,10 @@ export class ShadowSelf extends Actor {
       this.mat.userData.u.dissolve.value = e * 0.9;
       if (Math.random() < 0.6) w.burst.emit(this.x, this.y + 0.6, 0.1, 2, { color: 0x000000, speed: 0.6, life: 0.5, gravity: 0 });
       if (k >= 1) { w.game.shadowReturned(); return; }
-      this.anim.update(dt); this._sync(dt); this._whisper?.setPos(this.x, this.y);
+      this.anim.update(dt); this._sync(dt); this._whisper?.setPos(this.x, this.y); this._rimSync(dt);
       return;
     }
+    this._rimSync(dt);
     this.mat.userData.u.flicker.value = Math.max(0, this.mat.userData.u.flicker.value - dt * 2);
     if (this.possessing) { this.x = this.possessing.x; this.y = this.possessing.y; this._whisper?.setPos(this.x, this.y);
       if (w.input.shadowPressed) this.unpossess();
@@ -191,7 +230,13 @@ export class Hunter extends Actor {
       const sw = Math.sin(this.sway * 0.9) * 0.08 + Math.sin(this.sway * 2.3) * 0.03;
       // yön, gövdenin YUMUŞAK dönüşünden: avcı dönerken fener ani 180° sıçramaz, aşağıdan (yerden) süpürerek döner
       const tilt = this.lampTilt ?? this.tilt, lt = tilt + sw, c = Math.sin(this.yaw);
-      const dir = this.lamp.dir = Math.atan2(Math.sin(lt) - (1 - Math.abs(c)) * 0.9, c * Math.cos(lt));
+      const want = Math.atan2(Math.sin(lt) - (1 - Math.abs(c)) * 0.9, c * Math.cos(lt));
+      // fener gövdeden bağımsız ve hız sınırlı döner (en çok ~4 rad/sn): gövde bir karede dönse de huzme odanın bir
+      // ucundan öbürüne fırlamaz. Işınlanma/ilk kare: doğrudan oturur.
+      if (this._ldir === undefined || Math.hypot(this.x - (this._lx ?? this.x), this.y - (this._ly ?? this.y)) > 1.5) this._ldir = want;
+      else { let d = want - this._ldir; d = Math.atan2(Math.sin(d), Math.cos(d)); const mx = 4 * dt; this._ldir += Math.max(-mx, Math.min(mx, d)); this._ldir = Math.atan2(Math.sin(this._ldir), Math.cos(this._ldir)); }
+      this._lx = this.x; this._ly = this.y;
+      const dir = this.lamp.dir = this._ldir;
       // fener sağ elde: kol öne uzanır, el göğüs hizasında; ışık fenerin ağzından çıkar
       const run = this.mode === 'chase' || this.anim.currentName === 'run';
       const bob = run ? Math.sin(w.time * 11) * 0.05 : Math.sin(w.time * 3.2) * 0.012;
@@ -206,13 +251,17 @@ export class Hunter extends Actor {
       this.lamp.x = hp.x + Math.cos(dir) * L; this.lamp.y = hp.y + Math.sin(dir) * L; this.lamp.z = hp.z;
       t.userData.lens.material.color.setScalar(this.lamp.on ? 1 : 0.15); t.userData.refl.visible = this.lamp.on;
     }
-    if (Math.abs(this.vx) > 0.1) {
-      this.stepD += Math.abs(this.vx) * dt;
-      if (this.stepD > (this.mode === 'chase' ? 1.2 : 0.8)) { this.stepD = 0; w.audio.footstep(w.surfaceAt(this.x, this.y), this.x, this.y, this.mode === 'chase' ? 1 : 0.7); }
+    // adım sesi gerçek yer değiştirmeden ve avcının kendi zemininden
+    const mv = Math.abs(this.x - (this._sx ?? this.x)); this._sx = this.x;
+    if (mv > 1e-4 && mv < 0.5) {
+      this.stepD += mv;
+      if (this.stepD > (this.mode === 'chase' ? 1.2 : 0.8)) { this.stepD = 0; w.audio.footstep(w.surfaceAt(this.x, this.y, groundUnder(w, this.x, this.y)), this.x, this.y, this.mode === 'chase' ? 1 : 0.7); }
     }
   }
 
   _think(dt, w, boy) {
+    // yakaladıktan sonra iş bitti: şüphe yeniden kovalamayı tetiklemesin (her karede telsiz cızırtısı + titreme)
+    if (this.mode === 'done') { this.vx = 0; return; }
     const L = this.lamp;
     const seen = boy && !boy.dead && L && L.on && (w.isLitBy(L, boy.x, boy.y + (boy.h * 0.85)) || w.isLitBy(L, boy.x, boy.y + boy.h * 0.4));
     if (seen) { this.suspicion += dt * (Math.abs(boy.x - this.x) < 4 ? 4 : 2.6); boy.fear = Math.min(1, boy.fear + dt * 2); }
@@ -226,7 +275,7 @@ export class Hunter extends Actor {
     if (this.mode === 'chase') {
       const d = boy.x - this.x;
       this.face(Math.sign(d) || this.facing);
-      if (Math.abs(d) < 0.9 && Math.abs(boy.y - this.y) < 1.4) { this.vx = 0; this.play('idle'); boy.kill('catch'); this.mode = 'done'; return; }
+      if (Math.abs(d) < 0.9 && Math.abs(boy.y - this.y) < 1.4) { this.vx = 0; this.play('idle'); this.mode = 'done'; this.suspicion = 0; boy.kill('catch'); return; }
       const sp = 3.5;
       const body = { x: this.x, y: this.y, w: this.w, h: 1.7 };
       const r = moveBody(body, Math.sign(d) * sp * dt, 0, w.solids, s => s.h > 1.3 && s.enabled !== false);
@@ -236,7 +285,6 @@ export class Hunter extends Actor {
       if (this.lostT > 3 || Math.abs(d) > 16 || r.hitX) { this.mode = 'patrol'; this.suspicion = 0; this.play('search'); this.waitT = 2.5; }
       return;
     }
-    if (this.mode === 'done') return;
     // devriye
     if (!this.path) { this.vx = 0; return; }
     if (this.waitT > 0) { this.waitT -= dt; this.vx = 0; if (this.anim.currentName !== 'search') this.play('search', { timeScale: 0.8 }); return; }
@@ -253,50 +301,58 @@ export class Hunter extends Actor {
 // =============== MÜREKKEP KÖPEĞİ ===============
 // Prosedürel iskelet: gövde, boyun, kafa, 4 bacak (2 parça), kuyruk. Mürekkep malzemesiyle "dikilmiş gölge" görünümü.
 class InkHoundRig {
+  // Alçak, ağır, kısa bacaklı; kalın boyunlu, başı aşağıda bir köpek (önceki oranlar ince bacaklı bir tay gibiydi).
   constructor(mat) {
     this.group = new THREE.Group();
     const G = (geo, parent, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
     this.root = new THREE.Group(); this.group.add(this.root);
-    this.body = G(new THREE.SphereGeometry(0.22, 12, 8), this.root, 0, 0.62, 0); this.body.scale.set(2.1, 0.85, 0.75);
-    this.chest = G(new THREE.SphereGeometry(0.2, 10, 8), this.root, 0.28, 0.66, 0); this.chest.scale.set(1.1, 1.15, 0.85);
-    this.neck = new THREE.Group(); this.neck.position.set(0.38, 0.74, 0); this.root.add(this.neck);
-    G(new THREE.CylinderGeometry(0.06, 0.09, 0.32, 8), this.neck, 0.08, 0.1, 0).rotation.z = -0.9;
-    this.head = new THREE.Group(); this.head.position.set(0.2, 0.2, 0); this.neck.add(this.head);
-    const skull = G(new THREE.SphereGeometry(0.1, 10, 8), this.head, 0.04, 0, 0); skull.scale.set(1.5, 0.8, 0.75);
-    const snout = G(new THREE.ConeGeometry(0.06, 0.26, 8), this.head, 0.22, -0.03, 0); snout.rotation.z = -Math.PI / 2;
-    this.jaw = G(new THREE.BoxGeometry(0.22, 0.03, 0.07), this.head, 0.18, -0.07, 0);
-    for (const sz of [-0.05, 0.05]) { const e = G(new THREE.ConeGeometry(0.03, 0.12, 6), this.head, -0.02, 0.1, sz); e.rotation.z = 0.5; }
+    this.body = G(new THREE.SphereGeometry(0.24, 12, 8), this.root, -0.08, 0.5, 0); this.body.scale.set(1.65, 0.85, 0.85);
+    G(new THREE.SphereGeometry(0.17, 10, 8), this.root, -0.32, 0.5, 0).scale.set(1.1, 1.05, 1.1);           // kalça (göğüsten dar)
+    this.chest = G(new THREE.SphereGeometry(0.26, 10, 8), this.root, 0.22, 0.49, 0); this.chest.scale.set(1.0, 1.2, 1.05); // derin göğüs
+    G(new THREE.SphereGeometry(0.16, 10, 8), this.root, 0.22, 0.66, 0).scale.set(1.25, 0.75, 1.2);         // omuz kamburu
+    this.neck = new THREE.Group(); this.neck.position.set(0.38, 0.56, 0); this.root.add(this.neck);
+    G(new THREE.CylinderGeometry(0.115, 0.15, 0.26, 10), this.neck, 0.09, -0.03, 0).rotation.z = -1.25; // kalın, öne-aşağı uzanan boyun
+    this.head = new THREE.Group(); this.head.position.set(0.23, -0.1, 0); this.neck.add(this.head);
+    const skull = G(new THREE.SphereGeometry(0.135, 12, 9), this.head, 0.02, 0.01, 0); skull.scale.set(1.25, 0.95, 1.0);
+    const muzzle = G(new THREE.CylinderGeometry(0.07, 0.085, 0.2, 10), this.head, 0.2, -0.035, 0); muzzle.rotation.z = Math.PI / 2 + 0.1; muzzle.scale.set(1, 1, 0.9); // kalın burun
+    G(new THREE.SphereGeometry(0.035, 8, 6), this.head, 0.31, -0.02, 0); // burun ucu
+    this.jaw = G(new THREE.BoxGeometry(0.2, 0.04, 0.1), this.head, 0.15, -0.1, 0);
+    for (const sz of [-0.07, 0.07]) { const e = G(new THREE.ConeGeometry(0.04, 0.11, 6), this.head, -0.07, 0.1, sz); e.rotation.z = 1.0; } // geriye yatık kulaklar
     this.legs = [];
-    for (const [lx, lz, front] of [[0.3, 0.11, 1], [0.3, -0.11, 1], [-0.3, 0.11, 0], [-0.3, -0.11, 0]]) {
-      const hip = new THREE.Group(); hip.position.set(lx, 0.6, lz); this.root.add(hip);
-      G(new THREE.CylinderGeometry(0.035, 0.05, 0.3, 6), hip, 0, -0.15, 0);
-      const knee = new THREE.Group(); knee.position.set(0, -0.3, 0); hip.add(knee);
-      G(new THREE.CylinderGeometry(0.02, 0.032, 0.32, 6), knee, 0, -0.16, 0);
+    for (const [lx, lz, front] of [[0.26, 0.13, 1], [0.26, -0.13, 1], [-0.33, 0.12, 0], [-0.33, -0.12, 0]]) {
+      const hip = new THREE.Group(); hip.position.set(lx, 0.44, lz); this.root.add(hip);
+      G(new THREE.CylinderGeometry(0.05, front ? 0.07 : 0.075, 0.24, 7), hip, 0, -0.11, 0);
+      const knee = new THREE.Group(); knee.position.set(0, -0.22, 0); hip.add(knee);
+      G(new THREE.CylinderGeometry(0.032, 0.042, 0.2, 7), knee, 0, -0.1, 0);
+      G(new THREE.SphereGeometry(0.05, 8, 6), knee, 0.025, -0.2, 0).scale.set(1.4, 0.6, 1); // pençe
       this.legs.push({ hip, knee, front, phase: front ? 0 : Math.PI, side: lz > 0 ? 0 : 0.5 });
     }
-    this.tail = new THREE.Group(); this.tail.position.set(-0.44, 0.66, 0); this.root.add(this.tail);
-    G(new THREE.ConeGeometry(0.035, 0.45, 6), this.tail, -0.2, 0, 0).rotation.z = Math.PI / 2 + 0.3;
+    this.tail = new THREE.Group(); this.tail.position.set(-0.44, 0.56, 0); this.root.add(this.tail);
+    G(new THREE.ConeGeometry(0.045, 0.34, 6), this.tail, -0.15, 0, 0).rotation.z = Math.PI / 2 + 0.3;
     this.t = 0;
   }
   pose(dt, mode, speed) {
     this.t += dt;
     const t = this.t;
-    const run = mode === 'run', walk = mode === 'walk';
-    const freq = run ? 9.5 : walk ? 4.5 : 0;
-    const amp = run ? 0.85 : walk ? 0.45 : 0;
+    const run = mode === 'run', walk = mode === 'walk', lunge = mode === 'lunge';
+    const freq = run ? 10.5 : walk ? 5 : 0;
+    const amp = run ? 0.75 : walk ? 0.4 : 0;
     for (const L of this.legs) {
       const ph = t * freq + L.phase + L.side * (run ? 0.6 : Math.PI);
+      if (lunge) { L.hip.rotation.z = L.front ? 0.95 : -0.55; L.knee.rotation.z = L.front ? -0.5 : 0.35; continue; }
       L.hip.rotation.z = Math.sin(ph) * amp;
       L.knee.rotation.z = (L.front ? -1 : 1) * Math.max(0, Math.sin(ph + 1.2)) * amp * 1.1;
     }
-    const breathe = Math.sin(t * (mode === 'alert' ? 9 : 2.2)) * (mode === 'alert' ? 0.03 : 0.012);
-    this.root.position.y = run ? Math.abs(Math.sin(t * freq)) * 0.08 : breathe;
-    this.root.rotation.z = run ? Math.sin(t * freq) * 0.08 : 0;
-    this.body.scale.x = 2.1 + (run ? Math.sin(t * freq * 2) * 0.12 : 0);
-    this.neck.rotation.z = mode === 'alert' ? 0.35 + Math.sin(t * 7) * 0.05 : mode === 'sleep' ? -0.9 : run ? -0.25 : Math.sin(t * 0.8) * 0.1;
-    this.jaw.rotation.z = mode === 'alert' || mode === 'bark' ? -0.35 - Math.abs(Math.sin(t * 14)) * 0.25 : -0.02;
-    this.tail.rotation.z = mode === 'sleep' ? -0.6 : run ? -0.2 + Math.sin(t * freq) * 0.2 : Math.sin(t * 1.3) * 0.15 - 0.4;
-    this.root.scale.y = mode === 'sleep' ? 0.6 : 1;
+    const breathe = Math.sin(t * (mode === 'alert' ? 9 : 2.2)) * (mode === 'alert' ? 0.025 : 0.01);
+    this.root.position.y = run ? Math.abs(Math.sin(t * freq)) * 0.05 : lunge ? 0.08 : breathe;
+    this.root.rotation.z = run ? Math.sin(t * freq) * 0.06 : lunge ? 0.22 : mode === 'alert' ? -0.05 : 0;
+    this.root.position.x = lunge ? 0.08 : 0;
+    this.body.scale.x = 1.9 + (run ? Math.sin(t * freq * 2) * 0.1 : 0);
+    // baş aşağıda: uyarıda biraz kalkar ama hep omuz hizasının altında kalır
+    this.neck.rotation.z = lunge ? 0.12 : mode === 'alert' ? 0.12 + Math.sin(t * 7) * 0.04 : mode === 'sleep' ? -0.55 : run ? -0.08 : -0.12 + Math.sin(t * 0.8) * 0.06;
+    this.jaw.rotation.z = lunge ? -0.65 : mode === 'alert' || mode === 'bark' ? -0.35 - Math.abs(Math.sin(t * 14)) * 0.25 : -0.02;
+    this.tail.rotation.z = mode === 'sleep' ? -0.6 : run || lunge ? -0.1 + Math.sin(t * (freq || 6)) * 0.15 : Math.sin(t * 1.3) * 0.12 - 0.5;
+    this.root.scale.y = mode === 'sleep' ? 0.62 : 1;
   }
 }
 
@@ -315,7 +371,12 @@ export class Hound {
   init(w) { w.scene.add(this.holder); this.world = w; this._growl = w.audio.loop('hound_growl', { x: this.x, y: this.y }); this._growl.setGain(this.mode === 'sleep' ? 0.12 : 0.35); this._sync(0); }
   dispose() { this.holder.parent?.remove(this.holder); this._growl?.stop(0.3); this.removed = true; }
   face(d) { this.facing = d; }
-  wake() { if (this.mode === 'sleep' || this.mode === 'idle' || this.mode === 'patrol') { this.mode = 'alert'; this.alertT = 0.7; this.world.audio.sfx('hound_snarl', { x: this.x, y: this.y }); this.play('alert'); this._growl.setGain(0.9, 0.3); } }
+  calmDown(w) {
+    this.mode = 'idle'; this.giveUp = 0; this._stuckT = 0; this._ax = undefined; this._jumps = 0; this.vx = 0;
+    this._calm = (this._calm || 0) + 1; this._noWakeT = 6 + this._calm * 4; // her vazgeçişte daha uzun süre sakin kalır
+    this._growl.setGain(0.3, 1); this.play('idle');
+  }
+  wake() { if ((this._noWakeT || 0) > 0) return; if (this.mode === 'sleep' || this.mode === 'idle' || this.mode === 'patrol') { this.mode = 'alert'; this.alertT = 0.7; this.world.audio.sfx('hound_snarl', { x: this.x, y: this.y }); this.play('alert'); this._growl.setGain(0.9, 0.3); } }
   _sync(dt) {
     const ty = this.facing > 0 ? 0 : Math.PI;
     let d = ty - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); this.yaw += d * Math.min(1, dt * 10);
@@ -334,6 +395,8 @@ export class Hound {
     }
     const boy = w.boy;
     const u = this.mat.userData.u;
+    if (this._noWakeT > 0) this._noWakeT -= dt;
+    if (this.mode === 'done' && !this.onGround) { this.vy = Math.max(-15, this.vy - GRAV * dt); const ry = moveBody(this, 0, this.vy * dt, w.solids); if (ry.ground) { this.onGround = true; this.vy = 0; } }
     const inLight = !!w.litBy(this.x, this.y + 0.4, l => l.scareHound || l.kind === 'hunter');
     u.flicker.value += ((inLight ? 1 : 0) - u.flicker.value) * Math.min(1, dt * 8);
     if (boy && !boy.dead && !w.cutscene && this.mode !== 'done' && this.mode !== 'scripted') {
@@ -349,22 +412,34 @@ export class Hound {
         const nx = this.x + Math.sign(dx) * sp * dt;
         const blockedByLight = !!w.litBy(nx + Math.sign(dx) * 0.5, this.y + 0.4, l => l.scareHound);
         let move = blockedByLight ? 0 : Math.sign(dx) * sp * dt;
-        if (Math.abs(dx) < 0.75 && dy < 0.9 && dy > -0.6) { boy.kill('catch'); this.mode = 'done'; this.play('bark'); w.audio.sfx('hound_bark', { x: this.x, y: this.y }); }
-        if (Math.abs(dx) < 0.5) move = 0;
-        const rx = moveBody(this, move, 0, w.solids);
-        if (rx.hitX && this.onGround && rx.hitX.top - this.y < 1.15) { this.vy = 6.2; this.onGround = false; } // çukurdaki köpek 1.1 m'lik kenardan çıkabilsin
-        this.vy = Math.max(-15, this.vy - GRAV * dt);
-        const ry = moveBody(this, 0, this.vy * dt, w.solids);
-        if (ry.ground) { this.onGround = true; this.vy = 0; } else this.onGround = false;
-        const moved = Math.abs(rx.dx ?? move) > 1e-4 && !(rx.hitX && this.onGround);
-        this.vx = moved ? move / dt : 0;
-        if (!moved) move = 0; // duvara dayanınca yerinde koşmasın: havlasın
-        if (move === 0) { this.play('bark'); if (Math.random() < dt * 0.4) w.audio.sfx(Math.random() < 0.6 ? 'hound_bark' : 'hound_snarl', { x: this.x, y: this.y, gain: 0.65 }); }
-        else this.play('run');
-        if (dy > 1.5 && Math.abs(dx) < 2.5) { this.giveUp = (this.giveUp || 0) + dt; if (this.giveUp > 6) { this.mode = 'idle'; this.giveUp = 0; this._growl.setGain(0.35, 1); this.play('idle'); } }
-        boy.fear = Math.min(1, boy.fear + dt * 1.5);
-        this.stepD += Math.abs(move);
-        if (this.stepD > 0.7) { this.stepD = 0; w.audio.footstep('dirt', this.x, this.y, 0.5); }
+        // yakalama: burnu çocuğa değdiği mesafede durur ve atılır (gövdesi çocuğun içine girmez)
+        if (Math.abs(dx) < 0.92 && dy < 0.9 && dy > -0.6) { this.mode = 'done'; this.vx = 0; this.play('lunge'); w.audio.sfx('hound_bark', { x: this.x, y: this.y }); boy.kill('catch'); }
+        else {
+          if (Math.abs(dx) < 0.95) move = 0;
+          const x0 = this.x;
+          const rx = moveBody(this, move, 0, w.solids);
+          if (rx.hitX && this.onGround && rx.hitX.top - this.y < 1.15) { this.vy = 6.2; this.onGround = false; this._jumps = (this._jumps || 0) + 1; } // çukurdaki köpek 1.1 m'lik kenardan çıkabilsin
+          this.vy = Math.max(-15, this.vy - GRAV * dt);
+          const ry = moveBody(this, 0, this.vy * dt, w.solids);
+          if (ry.ground) { this.onGround = true; this.vy = 0; this._gnd = ry.ground; } else this.onGround = false;
+          const real = this.x - x0, moved = Math.abs(real) > 1e-4 && !(rx.hitX && this.onGround);
+          this.vx = moved ? real / dt : 0;
+          if (!moved) move = 0; // duvara dayanınca yerinde koşmasın: havlasın
+          if (move === 0) { this.play('bark'); if (Math.random() < dt * 0.4) w.audio.sfx(Math.random() < 0.6 ? 'hound_bark' : 'hound_snarl', { x: this.x, y: this.y, gain: 0.65 }); }
+          else this.play('run');
+          // takıldıysa vazgeçer: üstteki çocuğa ulaşamıyor ya da birkaç saniyedir ilerleyemiyor (çukur duvarında zıplayıp durma)
+          // (ışık yüzünden bekleyen köpek vazgeçmez: o bir bulmaca; yalnızca katı engelde ilerleyemeyen ya da çocuğun tam altında/üstünde ulaşamadan bekleyen)
+          if (blockedByLight || (Math.abs(dx) < 0.95 && dy < 0.9 && dy > -0.6) || this._ax === undefined || Math.abs(this.x - this._ax) > 0.5) { this._ax = this.x; this._stuckT = 0; }
+          else this._stuckT = (this._stuckT || 0) + dt;
+          if (dy > 1.5 && Math.abs(dx) < 2.5) this.giveUp = (this.giveUp || 0) + dt;
+          if ((this.giveUp || 0) > 6 || this._stuckT > 4) this.calmDown(w);
+          boy.fear = Math.min(1, boy.fear + dt * 1.5);
+          // adım sesi: gerçekten yerde koşarak aldığı yol, kendi zemininden
+          if (this.onGround && moved) {
+            this.stepD += Math.abs(real);
+            if (this.stepD > 0.7) { this.stepD = 0; w.audio.footstep(w.surfaceAt(this.x, this.y, this._gnd || groundUnder(w, this.x, this.y)), this.x, this.y, 0.5); }
+          }
+        }
       } else if (this.mode === 'patrol' && this.path) {
         const tx = this.path[this.pi], d2 = tx - this.x;
         if (Math.abs(d2) < 0.1) this.pi = (this.pi + 1) % this.path.length;
@@ -439,7 +514,7 @@ export class Worker extends Actor {
   _steps(dt, w) {
     if (Math.abs(this.vx) < 0.1) return;
     this.stepD += Math.abs(this.vx) * dt;
-    if (this.stepD > 0.75) { this.stepD = 0; w.audio.footstep(w.surfaceAt(this.x, this.y), this.x, this.y, 0.45); }
+    if (this.stepD > 0.75) { this.stepD = 0; w.audio.footstep(w.surfaceAt(this.x, this.y, groundUnder(w, this.x, this.y)), this.x, this.y, 0.45); } // kendi zemini
   }
 }
 

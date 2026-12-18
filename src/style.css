@@ -10,6 +10,11 @@ html,body{width:100%;height:100%;background:#05070a;overflow:hidden;overscroll-b
 @keyframes flick{from{transform:scale(1,1) skewX(-2deg)}to{transform:scale(.94,1.05) skewX(2deg)}}
 #boot .bar{width:120px;height:2px;background:#1b2128;overflow:hidden}
 #boot .bar i{display:block;height:100%;width:0;background:#b9a27c;transition:width .3s}
+#boot .tap{display:none;width:46px;height:46px;opacity:.75}
+#boot.ready{cursor:pointer}
+#boot.ready .bar{display:none}
+#boot.ready .tap{display:block;animation:tapPulse 2s ease-in-out infinite}
+@keyframes tapPulse{0%,100%{transform:scale(.9);opacity:.35}50%{transform:scale(1.05);opacity:.85}}
 #rotate{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#05070a;z-index:20}
 #rotate svg{width:72px;height:72px;animation:rot 2.4s ease-in-out infinite}
 @keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
@@ -31,10 +36,11 @@ html,body{width:100%;height:100%;background:#05070a;overflow:hidden;overscroll-b
 .touch.fade .btn:not(.pause),.touch.fade .stick{opacity:0 !important;pointer-events:none}
 .titleon .touch .btn{opacity:0 !important;pointer-events:none;transition:opacity .8s}
 
-/* Menü (yazısız) */
-#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:12vh;gap:22px;pointer-events:auto;transition:opacity 1.5s;z-index:5}
+/* Menü (yazısız): başlık ve oyna üstte, bölümler altta; ortadaki mum ve masa açık kalır */
+#menu{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + max(14px, 4.5vh)) calc(env(safe-area-inset-right) + 12px) calc(env(safe-area-inset-bottom) + max(10px, 3vh)) calc(env(safe-area-inset-left) + 12px);pointer-events:auto;transition:opacity 1.5s;z-index:5}
 #menu.hide{opacity:0;pointer-events:none}
-#menu h1{font:300 clamp(34px,7vw,64px)/1 Georgia,'Times New Roman',serif;letter-spacing:.32em;color:#d8d2c4;text-shadow:0 0 30px #000;margin-right:-.32em}
+#menu .top,#menu .bottom{display:flex;flex-direction:column;align-items:center;gap:clamp(10px, 3.2vh, 22px)}
+#menu h1{font:300 clamp(30px,min(7vw,11vh),64px)/1 Georgia,'Times New Roman',serif;letter-spacing:.32em;color:#d8d2c4;text-shadow:0 0 30px #000;margin-right:-.32em}
 #menu .row{display:flex;gap:18px}
 #menu button{pointer-events:auto;width:56px;height:56px;border-radius:50%;border:1.5px solid #ffffff30;background:#00000040;display:flex;align-items:center;justify-content:center;cursor:pointer}
 #menu button svg{width:22px;height:22px}
@@ -42,11 +48,15 @@ html,body{width:100%;height:100%;background:#05070a;overflow:hidden;overscroll-b
 #menu .chapters{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;max-width:90vw}
 #menu .chapters button{width:44px;height:44px;font:15px Georgia,serif;color:#cfc6b4}
 #menu .chapters button[disabled]{opacity:.25;cursor:default}
+#menu .foot{display:flex;gap:22px;align-items:center;justify-content:center}
 #menu .hp{opacity:.45;display:flex;gap:6px;align-items:center}
 #menu .hp svg{width:20px;height:20px}
-#menu .hpbtn{background:none;border:0;padding:6px 10px;color:#e7dcc8;font:13px Georgia;cursor:pointer}
+#menu .hpbtn{width:40px;height:40px;background:none;border:0;padding:0;cursor:pointer;opacity:.5}
+#menu .hpbtn svg{width:22px;height:22px}
 #menu .hpbtn.on{opacity:.9}
-#pausemenu{position:fixed;inset:0;display:none;align-items:center;justify-content:center;gap:22px;background:#000a;pointer-events:auto;z-index:6}
+@media (max-height:420px){#menu .chapters button{width:40px;height:40px}#menu .row button{width:52px;height:52px}}
+.inmenu .btn.pause{opacity:0 !important;pointer-events:none}
+#pausemenu{position:fixed;inset:0;display:none;align-items:center;justify-content:center;gap:22px;background:#000a;pointer-events:auto;z-index:40}
 #pausemenu.on{display:flex}
 #pausemenu button{width:60px;height:60px;border-radius:50%;border:1.5px solid #ffffff40;background:#0006;display:flex;align-items:center;justify-content:center}
 #pausemenu button svg{width:24px;height:24px}
@@ -56,6 +66,8 @@ html,body{width:100%;height:100%;background:#05070a;overflow:hidden;overscroll-b
   font: 400 clamp(28px, 7vw, 72px) Georgia, 'Times New Roman', serif; letter-spacing: .55em; padding-left: .55em; color: #e9dfcc;
   text-shadow: 0 0 30px rgba(255, 190, 120, .25); opacity: 0; transition: opacity 2.4s ease, letter-spacing 7s ease; }
 .titlecard.on { opacity: .92; letter-spacing: .7em; }
+/* duraklatınca ekran kartları gizlenir (başlık duraklatma menüsünün üstüne çizilmesin) */
+body.paused .titlecard, body.paused .pickcard, body.paused .photocard { visibility: hidden; }
 .titlecard img { max-width: 70vw; max-height: 70vh; box-shadow: 0 0 60px #000; }
 .btn.pulse { animation: btnpulse 1.3s ease-in-out infinite; }
 @keyframes btnpulse { 50% { transform: scale(1.18); box-shadow: 0 0 26px rgba(255, 190, 120, .65); } }
@@ -63,3 +75,14 @@ html,body{width:100%;height:100%;background:#05070a;overflow:hidden;overscroll-b
 .photocard.on { opacity: 1; }
 .photocard img { max-width: 72vw; max-height: 78vh; box-shadow: 0 0 80px #000; filter: sepia(.2) contrast(1.05); transform: rotate(-1.2deg) scale(.98); transition: transform 8s ease; }
 .photocard.on img { transform: rotate(-.6deg) scale(1.03); }
+/* Fotoğraf parçası alındı: köşede küçük, sessiz kart (yırtık fotoğrafın toplanan parçaları + n/6) */
+.pickcard { position: fixed; left: calc(env(safe-area-inset-left) + 18px); top: calc(env(safe-area-inset-top) + 14px); z-index: 7; pointer-events: none;
+  display: flex; align-items: center; gap: 10px; opacity: 0; transform: translateY(-6px); transition: opacity .45s ease, transform .6s ease; }
+.pickcard.on { opacity: 1; transform: none; }
+.pickcard .ph { display: grid; grid-template-columns: repeat(3, 24px); grid-template-rows: repeat(2, 24px); gap: 2px; padding: 3px; background: #0b0a08b0;
+  box-shadow: 0 2px 12px #000a; transform: rotate(-2deg); }
+.pickcard .ph i { display: block; background: #1a1714 no-repeat; background-size: 300% 200%; opacity: .06; outline: 1px solid #e7dcc81c; filter: sepia(.45) contrast(1.05) brightness(.95); }
+.pickcard .ph i.got { opacity: .9; }
+.pickcard .ph i.new { opacity: 0; animation: pickin 1s .25s ease forwards; box-shadow: 0 0 8px #ffbf6e88; }
+@keyframes pickin { from { opacity: 0; transform: scale(1.35); } to { opacity: 1; transform: none; } }
+.pickcard span { font: 15px Georgia, serif; color: #e7dcc8; letter-spacing: .08em; text-shadow: 0 0 6px #000, 0 0 2px #000; }

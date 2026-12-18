@@ -394,7 +394,7 @@ async function homeScene(w, game, kind) {
     await c.wait(0.6);
     // altı parça toplandıysa: tam fotoğraf (beşinci silüet)
     if (game.save.photos.length >= 6) await showPhoto(c);
-    showTitle(5);
+    showTitle(5, game);
     await c.wait(8); // başlık tamamen sönmeden menüye geçilmesin (üst üste binmesin)
   }, { letterbox: true });
   game.nextLevel();

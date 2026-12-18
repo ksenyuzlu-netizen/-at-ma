@@ -7,6 +7,9 @@ export class Director {
   // fn(c) async; c üzerindeki yardımcılarla sahne yazılır
   async run(fn, { letterbox = true, lockInput = true, skippable = false } = {}) {
     const g = this.game, w = this.w;
+    // koşarken başlayan sahnede çocuk tek karede durmasın: ~0.25 sn'de yavaşlar (betik walkTo verirse ya da
+    // çocuğu ters çevirirse fren kendiliğinden biter)
+    if (!this.running && w.boy && !w.boy.dead && w.controlled === w.boy && !w.boy.script) w.boy.brake?.(0.25);
     this.running++;
     w.cutscene = true;
     if (lockInput) g.input.locked = true;
@@ -38,7 +41,11 @@ export class Director {
       world: token, game: g, audio: g.audio, post: g.renderer.post, cam: g.cam,
       wait: (s) => new Promise((res, rej) => { const t0 = token.time; const f = () => { if (g.world !== token) return rej('abort'); if (token.time - t0 >= s) { token.updaters.splice(token.updaters.indexOf(f), 1); res(); } }; token.updaters.push(f); }),
       until: (cond, timeout = 60) => new Promise((res, rej) => { const t0 = token.time; const f = () => { if (g.world !== token) return rej('abort'); if (cond() || token.time - t0 > timeout) { token.updaters.splice(token.updaters.indexOf(f), 1); res(); } }; token.updaters.push(f); }),
+      // o: {x, y, z, dist, height, yaw, fov, k}. k: yumuşak geçiş hızı. cut: true (ya da k >= 30) → sert kesme:
+      // konum, hedef ve görüş açısı aynı karede yerine oturur (ara kare ve sonradan zoom kayması olmaz)
       camTo: (o) => { w(); g.cam.setOverride({ ...o }); },
+      // çocuğu yumuşakça durdur (Boy.brake): await c.brake() ya da c.brake(0.3)
+      brake: (s = 0.25) => w().boy?.brake?.(s) ?? Promise.resolve(),
       camFree: () => { w(); g.cam.setOverride(null); },
       fade: (to, s = 1) => w().tween(g.renderer.post, 'fade', to, s),
       tween: (obj, key, to, s, e) => w().tween(obj, key, to, s, e),

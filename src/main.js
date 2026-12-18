@@ -32,6 +32,7 @@ const ICON = {
   play: '<svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" fill="#e7dcc8"/></svg>',
   photo: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5" fill="none" stroke="#e7dcc8" stroke-width="1.6"/><circle cx="9" cy="10" r="2" fill="#e7dcc8"/><path d="M4 18l5-5 3 3 3-4 5 6" fill="none" stroke="#e7dcc8" stroke-width="1.6"/></svg>',
   phones: '<svg viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0116 0v3" fill="none" stroke="#e7dcc8" stroke-width="1.6"/><rect x="3" y="14" width="4" height="6" rx="1.5" fill="#e7dcc8"/><rect x="17" y="14" width="4" height="6" rx="1.5" fill="#e7dcc8"/></svg>',
+  speaker: '<svg viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="#e7dcc8"/><path d="M15 9.2a4 4 0 010 5.6M17.6 6.8a7.4 7.4 0 010 10.4" fill="none" stroke="#e7dcc8" stroke-width="1.6" stroke-linecap="round"/></svg>',
 };
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI'];
 
@@ -55,10 +56,12 @@ async function boot() {
     const s = game.save;
     const chapters = LEVELS.map((l, i) => `<button data-ch="${i}" ${i > s.maxChapter ? 'disabled' : ''} aria-label="Bölüm ${i}">${i === 0 ? '·' : ROMAN[i] || i}</button>`).join('');
     const photos = s.photos.length ? `<div class="hp">${ICON.photo}<span style="color:#e7dcc8;font:14px Georgia">${s.photos.length}/6</span></div>` : '';
-    menu.innerHTML = `<h1>GÖLGESİZ</h1>
-      <div class="row"><button data-a="play" aria-label="Oyna">${ICON.play}</button></div>
-      ${s.maxChapter > 0 ? `<div class="chapters">${chapters}</div>` : ''}
-      <button class="hp hpbtn ${hpOn() ? 'on' : ''}" data-hp="1" aria-label="Kulaklık">${ICON.phones}<span>${hpOn() ? 'kulaklık' : 'hoparlör'}</span></button>${photos}`;
+    // ses çıkışı düğmesi yalnızca simge: hoparlör / kulaklık (yazısız menü)
+    const hp = `<button class="hpbtn ${hpOn() ? 'on' : ''}" data-hp="1" aria-label="${hpOn() ? 'Kulaklık' : 'Hoparlör'}">${hpOn() ? ICON.phones : ICON.speaker}</button>`;
+    menu.innerHTML = `<div class="top"><h1>GÖLGESİZ</h1>
+      <div class="row"><button data-a="play" aria-label="Oyna">${ICON.play}</button></div></div>
+      <div class="bottom">${s.maxChapter > 0 ? `<div class="chapters">${chapters}</div>` : ''}
+      <div class="foot">${hp}${photos}</div></div>`;
   };
 
   const showMenu = async () => {
@@ -83,13 +86,26 @@ async function boot() {
     else await game.loadLevel(+b.dataset.ch, 0, { fadeIn: 2 });
   });
 
-  $('#boot').classList.add('hide');
+  // ses ancak bir dokunuşla açılabilir: sayfanın herhangi bir yerine ilk dokunuşta (menü boşluğu dahil) aç
+  const unlock = () => game.audio.unlock();
+  for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) document.addEventListener(ev, unlock, { capture: true, passive: true });
+
   // Hata ayıklama: ?chapter=N&cp=M doğrudan bölüme gider
-  if (params.has('sandbox')) { menu.classList.add('hide'); await game.loadScene(SANDBOX, 0, { fadeIn: 0.3 }); game.state = 'play'; game.input.showShadowButton(true); }
+  if (params.has('sandbox')) { $('#boot').classList.add('hide'); menu.classList.add('hide'); await game.loadScene(SANDBOX, 0, { fadeIn: 0.3 }); game.state = 'play'; game.input.showShadowButton(true); }
   else if (params.has('chapter')) {
+    $('#boot').classList.add('hide');
     menu.classList.add('hide');
     await game.loadLevel(+params.get('chapter'), +(params.get('cp') || 0), { fadeIn: 0.5 });
-  } else await showMenu();
+  } else {
+    // ilk açılış: menü arkada hazırlanır, alev "dokun" der; dokununca ses açılır ve ninni menüyle birlikte gelir
+    await showMenu();
+    const boot = $('#boot');
+    if (!(game.audio instanceof NullAudio) && !game.audio.ready) {
+      boot.classList.add('ready');
+      await new Promise(res => { const go = () => { boot.removeEventListener('pointerup', go); removeEventListener('keydown', go); res(); }; boot.addEventListener('pointerup', go); addEventListener('keydown', go); });
+    }
+    boot.classList.add('hide');
+  }
 }
 
 boot();

@@ -7,11 +7,16 @@ import { moveBody, boxFree, bodyBox, overlap } from '../engine/physics.js';
 
 const WALK = 1.7, RUN = 3.7, CROUCH = 1.1, CRAWL = 0.9, PUSH = 1.25;
 // yükselirken daha hafif, düşerken daha ağır yerçekimi: zıplama "ağırlıklı" ve gerçekçi hissettirir (tepe ≈ 1 m, uçuş süresi aynı)
-const GRAV = 19, GRAV_UP = 17, GRAV_DN = 23.5, JUMP_V = 5.8, MAX_FALL = 16;
+// Konum, adım içindeki ortalama hızla ilerletilir (sabit ivmede kesin): zıplama tepesi kare hızından bağımsız.
+// JUMP_V, eski 60 Hz entegrasyonunun tepe yüksekliğini (≈0.94 m) koruyacak şekilde ayarlandı.
+const GRAV = 19, GRAV_UP = 17, GRAV_DN = 23.5, JUMP_V = 5.66, MAX_FALL = 16;
 const H_STAND = 1.22, H_CROUCH = 0.88, H_CRAWL = 0.55;
 const HANG_DX = 0.19, HANG_DY = 1.36, CLIMB_T = 0.85, PUSH_GAP = 0.03;
 
-const BASE_ANIMS = new Set(['idle', 'walk', 'run', 'crouch', 'crawl', 'jump', 'fall', 'push', 'pant', 'breath', 'land']);
+// Ara sahnede bekleme animasyonunun ezebileceği temel klipler. 'breath' (soluma/eğilme) burada DEĞİL: sahnenin
+// istediği soluma pozu bir sonraki karede beklemeyle ezilmesin (serbest oyunda pant() yine kendiliğinden biter).
+const BASE_ANIMS = new Set(['idle', 'walk', 'run', 'crouch', 'crawl', 'jump', 'fall', 'push', 'pant', 'land']);
+const LOCO = new Set(['idle', 'walk', 'run']);
 
 export class Boy extends Actor {
   constructor(x, y, facing = 1) {
@@ -38,6 +43,43 @@ export class Boy extends Actor {
   // yorgun soluma: öne eğilip ellerini dizlerine koyar (klibin son kısmı), nefes ritmi üstüne eklenir
   pant(fade = 0.45) { if (this.anim.currentName !== 'breath') this.play('breath', { fade, loop: false, clamp: true, startAt: 0.64 }); }
 
+  // Ara sahne devralmadan önce yumuşak duruş: mevcut hızdan ~dur sn'de doğrusal yavaşlar (tek karede durmaz).
+  // Betik bu sırada walkTo verirse ya da çocuğu ters yöne çevirirse fren kendiliğinden biter.
+  brake(dur = 0.25) {
+    if (this.dead || !this.onGround || this.hang || this.onLadder || Math.abs(this.vx) < 0.4) return Promise.resolve();
+    return new Promise(res => { this._brk?.res(); this._brk = { v: this.vx, dir: Math.sign(this.vx), t: 0, dur, res, clip: this.anim.currentName }; });
+  }
+  get braking() { return !!this._brk; }
+  _brakeStep(dt) {
+    const b = this._brk;
+    const end = () => { this._brk = null; b.res(); };
+    // betik çocuğu başka yere taşıdıysa (sete ışınlama) fren de biter
+    const moved = b.lx != null && Math.abs(this.x - b.lx) > 0.3;
+    if (moved || this.script || this.dead || !this.onGround || this.hang || this.onLadder || this.facing !== b.dir) { end(); return false; }
+    // betik aynı karede 'idle' istediyse koşu klibini sıfırlamadan geri al (poz sıçramasın); yavaşladıkça kendisi geçer
+    if (b.t === 0 && b.clip !== this.anim.currentName && LOCO.has(b.clip) && this.anim.currentName === 'idle') {
+      const ra = this.anim.actions.get(b.clip), ia = this.anim.current;
+      if (ra && ra.isRunning()) { ra.stopFading(); ra.setEffectiveWeight(1); ia.stopFading(); ia.setEffectiveWeight(0); ia.stop(); this.anim.current = ra; this.anim.currentName = b.clip; }
+    }
+    b.t += dt;
+    const k = Math.max(0, 1 - b.t / b.dur), v = b.v * k;
+    const r = moveBody(this, v * dt, 0, this.solids);
+    this.vx = r.hitX ? 0 : v; b.lx = this.x;
+    // kenardan taştıysa fren biter, normal fizik düşürür
+    const probe = { x: this.x - this.w / 2 + 0.04, y: this.y - 0.08, w: this.w - 0.08, h: 0.07 };
+    if (!this.solids.some(q => q.enabled && overlap(probe, q))) { this.onGround = false; end(); this.anim.update(dt); this._sync(dt); return true; }
+    const sp = Math.abs(this.vx), cur = this.anim.currentName;
+    if (LOCO.has(cur)) {
+      if (sp > 2.6) this.play('run', { timeScale: sp / RUN * 1.05, fade: 0.18 });
+      else if (sp > 0.35) this.play('walk', { timeScale: Math.max(0.6, sp / WALK) * 1.05, fade: 0.2 });
+      else this.play('idle', { fade: 0.3 });
+    }
+    this._footsteps(dt, true);
+    if (k <= 0 || r.hitX) { this.vx = 0; if (LOCO.has(this.anim.currentName)) this.play('idle', { fade: 0.3 }); end(); }
+    this.anim.update(dt); this._sync(dt);
+    return true;
+  }
+
   addScarf() {
     if (this.scarf) return;
     this.scarf = makeScarf(1);
@@ -49,12 +91,15 @@ export class Boy extends Actor {
 
   kill(kind = 'catch', landed = false) {
     if (this.dead || this.world?.game?.transitioning) return;
-    this.dead = true; this.pushing = null; this.hang = null; this.onLadder = null;
+    // tutunurken / merdivende / tırmanırken ölürse havada asılı kalmasın: düşsün
+    if (this.hang || this.onLadder || this._lex) { this.onGround = false; this.vy = Math.min(this.vy, 0); }
+    this._brk?.res();
+    this.dead = true; this.pushing = null; this.hang = null; this.onLadder = null; this._lex = null; this._brk = null;
     this.vx = 0;
     const w = this.world;
     w.audio.sfx(landed ? 'impact_big' : kind === 'fall' ? 'death_fall' : 'catch', { x: this.x, y: this.y, gain: landed ? 0.7 : 1 });
     w.audio.breath('none');
-    this.play('die', { loop: false, fade: 0.08 });
+    this.play('die', { loop: false, clamp: true, fade: 0.08 });
     w.game.onBoyDeath(kind);
   }
 
@@ -63,12 +108,16 @@ export class Boy extends Actor {
 
   update(dt) {
     const w = this.world;
+    if (this._brk && this._brakeStep(dt)) return;
     if (this.script) { super.update(dt); this._footsteps(dt, true); return; }
+    if (this._lex && !this.dead) { this._ladderExit(dt); return; }
     if (this.dead || this.frozen || !this.controlled) {
       // yerçekimi yine de uygula (ölü düşerse)
-      if (!this.onGround && !this.hang && !this.frozen) { this.vy = Math.max(-MAX_FALL, this.vy - GRAV * dt); const r = moveBody(this, 0, this.vy * dt, this.solids); if (r.ground) { this.onGround = true; this.vy = 0; } }
+      if (!this.onGround && !this.hang && !this.frozen) { const v0 = this.vy; this.vy = Math.max(-MAX_FALL, this.vy - GRAV * dt); const r = moveBody(this, 0, (v0 + this.vy) * 0.5 * dt, this.solids); if (r.ground) { this.onGround = true; this.vy = 0; } }
       if (!this.dead && !this.frozen && !this.controlled && this.onGround && !this.kneeling) this.play('idle');
-      this.anim.update(dt); this._sync(dt); return;
+      // ölüm klibi dünyanın yavaş çekiminden bağımsız, kendi hızına yakın oynar (yığılma ekran kararmadan görünsün)
+      const ts = this.dead ? Math.min(2.4, 0.85 / Math.max(0.05, w?.timeScale ?? 1)) : 1;
+      this.anim.update(dt * ts); this._sync(dt); return;
     }
     const inp = w.input;
     const ax = inp.axisX, ay = inp.axisY;
@@ -138,7 +187,9 @@ export class Boy extends Actor {
 
     // ---- Yerçekimi + hareket ----
     const wasGround = this.onGround;
+    const vy0 = this.vy;
     this.vy = Math.max(-MAX_FALL, this.vy - (this.vy > 0 ? GRAV_UP : GRAV_DN) * dt);
+    const vyStep = (vy0 + this.vy) * 0.5; // adım ortalaması (trapez): yükseklik dt'ye bağlı değil
     let dx = this.vx * dt;
     let rx;
     const pulling = this.pushing && Math.sign(dx) === -Math.sign(this.pushing.x - this.x) && dx !== 0;
@@ -169,7 +220,7 @@ export class Boy extends Actor {
       const sd = rx.hitX, dh = sd.top - this.y, side = sd.x >= this.x ? 1 : -1;
       const room = { x: side > 0 ? sd.x + 0.02 : sd.right - this.w - 0.02, y: sd.top + 0.02, w: this.w, h: H_CROUCH };
       if (dh >= 0.36 && dh <= 0.75 && Math.sign(ax) === side && boxFree(room, this.solids)) {
-        this.vy = Math.sqrt(2 * GRAV_UP * (dh + 0.22)); this.onGround = false; this.vaulting = true; this.coyote = 0;
+        this.vy = Math.sqrt(2 * GRAV_UP * (dh + 0.19)); this.onGround = false; this.vaulting = true; this.coyote = 0;
         this.vx = side * Math.max(Math.abs(this.vx), 2.4);
         this.play('jump', { loop: false, fade: 0.06, timeScale: 1.6, startAt: 0.15 });
         w.audio.sfx('cloth', { x: this.x, y: this.y, gain: 0.5 });
@@ -179,7 +230,7 @@ export class Boy extends Actor {
     // duvara dayanmışken yerinde koşmasın (animasyon/ayak sesi durur)
     this._wallBlock = !!(rx.hitX && !stepped && this.onGround && !this.vaulting && (!this.pushing || pulling) && Math.abs(rx.dx ?? dx) > 0 && Math.abs(this.vx) > 0.3);
     if (this._wallBlock) this.vx = Math.sign(this.vx) * Math.min(Math.abs(this.vx), 0.5);
-    const ry = moveBody(this, 0, this.vy * dt, this.solids, s => s !== this.pushing?.solid);
+    const ry = moveBody(this, 0, vyStep * dt, this.solids, s => s !== this.pushing?.solid);
     if (ry.ground) {
       this.vaulting = false;
       if (!wasGround) this._land();
@@ -204,6 +255,7 @@ export class Boy extends Actor {
 
     // ---- Düşüp ölme ----
     if (this.y < (w.killY ?? -30)) this.kill('fall');
+    if (this.dead) { this.anim.update(dt); this._sync(dt); return; } // ölümden sonra adım/nefes sesi gelmesin
 
     this._animate(dt, ax);
     this._footsteps(dt);
@@ -332,11 +384,37 @@ export class Boy extends Actor {
         if (best) break;
       }
       this.onLadder = null; this.vy = 0; this.vx = 0;
-      if (best) { this.x = best.x; this.y = best.y; this.face(best.side); } else { this.y = l.y1 + 0.01; this.x += this.facing * 0.4; }
-      this.onGround = true; this.play('idle');
+      const to = best || { x: this.x + this.facing * 0.4, y: l.y1 + 0.01, side: this.facing };
+      // tek karede ışınlanmasın: önce gövde basamakların üstüne çekilir, sonra çömelerek platforma geçer, doğrulur
+      this.face(to.side);
+      this._lex = { t: 0, x0: this.x, y0: this.y, x1: to.x, y1: to.y, side: to.side };
+      this.world.audio.sfx('cloth', { x: this.x, y: this.y, gain: 0.5 });
+      this.anim.update(dt); this._sync(dt); return;
     } else if (this.y <= l.y0 && ay < 0) { this.onLadder = null; this.y = l.y0; this.play('idle'); }
     else if (inp.jumpPressed && Math.abs(ax) > 0.3) { this.onLadder = null; this.vx = Math.sign(ax) * 2; this.vy = 3; this.face(Math.sign(ax)); }
     if (Math.floor(this.y * 3) !== this._lstep) { this._lstep = Math.floor(this.y * 3); this.world.audio.footstep('wood', this.x, this.y, 0.4); }
+    this.anim.update(dt); this._sync(dt);
+  }
+
+  _ladderExit(dt) {
+    const e = this._lex, T = 0.65;
+    e.t += dt;
+    const k = Math.min(1, e.t / T), ss = q => q * q * (3 - 2 * q);
+    if (k < 0.55) { // yukarı: ayaklar platform hizasına
+      const q = ss(k / 0.55);
+      this.y = e.y0 + (e.y1 - e.y0) * q;
+      this.x = e.x0 + (e.x1 - e.x0) * 0.15 * q;
+      const a = this.anim.current; if (a && this.anim.currentName === 'climb') a.timeScale = 1.4;
+    } else { // yana: platformun üstüne
+      if (!e.p2) { e.p2 = true; this.play('crouch', { fade: 0.12, timeScale: 0.0001 }); this.world.audio.footstep(this.world.surfaceAt(e.x1, e.y1), e.x1, e.y1, 0.5); }
+      const q = ss((k - 0.55) / 0.45);
+      this.y = e.y1;
+      this.x = e.x0 + (e.x1 - e.x0) * (0.15 + 0.85 * q);
+    }
+    if (k >= 1) {
+      this._lex = null; this.x = e.x1; this.y = e.y1; this.onGround = true; this.vy = 0;
+      this.play('idle', { fade: 0.3 });
+    }
     this.anim.update(dt); this._sync(dt);
   }
 
@@ -411,6 +489,7 @@ export class Boy extends Actor {
   }
 
   _breath(dt) {
+    if (this.dead) return; // ölüm 'none' yaptı: sakin nefes geri gelmesin
     const sp = Math.abs(this.vx);
     if (sp > 2.6 || this.hang?.climbing) this.exert = Math.min(1, this.exert + dt * 0.09);
     else this.exert = Math.max(0, this.exert - dt * 0.06);

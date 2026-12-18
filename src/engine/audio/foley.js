@@ -105,6 +105,9 @@ function toeLayer(v, s, t, I, b) {
 
 // Kayıtlı ayak sesleri (CC0). Çocuk ayağı: hafif yukarı perde, yürürken yumuşak (alçak geçiren).
 const STEP_SMP = { dirt: ['st_dirt', 10], grass: ['st_grass', 5], wood: ['st_wood', 5], concrete: ['st_conc', 5], carpet: ['st_carpet', 5], snow: ['st_grass', 5], metal: ['st_conc', 5], grate: ['st_conc', 5], glass: ['st_conc', 5] };
+// Kayıtlı adım örneklerinin yüzeye göre kazancı: ölçülen ortalama düzeyleri eşitler (ahşap kayıtları yüksek,
+// beton/cam/kar kısık geliyordu: ~10 dB fark).
+const STEP_GAIN = { dirt: 0.8, grass: 1.3, wood: 0.78, concrete: 1.4, carpet: 1.25, snow: 1.35, metal: 1.2, grate: 1.12, glass: 1.35 };
 const _lastStep = {};
 function pickStep(s) {
   const e = STEP_SMP[s]; if (!e) return null;
@@ -116,10 +119,10 @@ function stepSample(v, s, t, I, g = 1) {
   const key = pickStep(s);
   if (!key || !v.eng.sample(key)) return false;
   const run = clamp((I - 0.6) / 0.8, 0, 1);
-  const sg = s === 'wood' ? 1.5 : 1; // ahşap kayıtları alçak ağırlıklı: biraz daha yüksek
+  const sg = STEP_GAIN[s] ?? 1; // yüzeyler arası düzey dengesi (ortalama düzeyler ±1.5 dB içinde)
   v.smp(key, { t, g: (0.22 + 0.2 * run) * g * sg * rnd(0.85, 1.08), rate: rnd(1.05, 1.16), f: (2400 + 5600 * run) * rnd(0.85, 1.15), type: 'lowpass' });
   // ahşap döşeme: telefon hoparlöründe de duyulsun diye kısa orta frekans "tak" katmanı
-  if (s === 'wood') v.hit({ t: t + 0.004, kind: 'pink', type: 'bandpass', f: rnd(650, 950), q: 1.3, a: 0.003, d: 0.045, g: (0.05 + 0.05 * run) * g });
+  if (s === 'wood') v.hit({ t: t + 0.004, kind: 'pink', type: 'bandpass', f: rnd(650, 950), q: 1.3, a: 0.003, d: 0.045, g: (0.035 + 0.035 * run) * g });
   // orman tabanı: toprağa ince yaprak hışırtısı
   if (s === 'dirt' && v.eng.sample('st_grass0') && chance(0.7)) v.smp(pickStep('grass'), { t: t + 0.01, g: 0.12 * g, rate: rnd(1.1, 1.3), f: 5000, type: 'lowpass' });
   // metal/ızgara: kayıtlı adımın üstüne çınlama

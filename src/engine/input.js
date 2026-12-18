@@ -95,6 +95,9 @@ export class Input {
     document.addEventListener('dblclick', e => e.preventDefault());
   }
 
+  // alt adımlı güncellemede tek seferlik girdiler (zıpla/tut/gölge) yalnızca ilk alt adımda okunsun
+  consumeEdges() { this.jumpPressed = this.shadowPressed = this.grabPressed = this.anyPressed = this.pausePressed = false; }
+
   showShadowButton(on) { this.btn.shadow.classList.toggle('hidden', !on); this.shadowUnlocked = on; }
   setTouchVisible(on) { this.touchEl.classList.toggle('fade', !on); }
 

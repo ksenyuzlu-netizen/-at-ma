@@ -101,12 +101,14 @@ export class Renderer {
     const gl = this.r.getContext();
     const half = this.r.capabilities.isWebGL2 && (gl.getExtension('EXT_color_buffer_half_float') || gl.getExtension('EXT_color_buffer_float'));
     this.rtType = half ? THREE.HalfFloatType : THREE.UnsignedByteType;
-    this._frameTimes = []; this._tierCooldown = 4;
+    this._frameTimes = []; this._tierCooldown = 4; this._fast = 0; this._upFails = 0; this._maxScale = 1;
     this.resize();
-    addEventListener('resize', () => this.resize());
+    // yeniden boyutlandırma tuvali temizler: çizimle aynı karede, çizimden ÖNCE yapılsın (aradaki kare siyah görünmesin)
+    addEventListener('resize', () => { this._needResize = true; });
   }
 
   resize() {
+    this._needResize = false;
     const w = innerWidth, h = innerHeight;
     const dprCap = this.tier === 2 ? 2 : this.tier === 1 ? 1.5 : 1.1;
     const dpr = Math.min(devicePixelRatio || 1, dprCap) * this.scale;
@@ -130,28 +132,56 @@ export class Renderer {
     if (t === this.tier) return;
     this.tier = t;
     this.r.shadowMap.enabled = t > 0;
-    this.resize();
+    this._needResize = true; // bir sonraki çizimden hemen önce
   }
 
-  // FPS ölçüp kaliteyi otomatik ayarlar. Önceki sürüm kademeler arasında gidip geliyordu (gölge/bloom/renk her
-  // birkaç saniyede açılıp kapanıyordu = "görüntü gidip geliyor"). Artık yalnızca KALICI ve küçük adımlarla düşer,
-  // asla geri çıkmaz; görüntüyü değiştiren kademe 0'a (post yok, solma/sinema bantları yok) hiç inilmez.
+  // FPS ölçüp kaliteyi otomatik ayarlar. Kademe (gölge/bloom) yalnızca düşer, asla geri çıkmaz (gidip gelme olmasın);
+  // çözünürlük ölçeği ise uzun süre rahat kare hızı görülürse yavaşça geri yükselir. Yükselttikten sonra yine
+  // yavaşlarsa o ölçek "denendi, olmadı" sayılır ve bir daha denenmez (salınım yok).
+  // Eşik 1/28 sn: iPhone Düşük Güç Modu'nun sabit 30 fps'i "yavaş" sayılmaz. Değişiklikler bir sonraki karenin
+  // başında, çizimden önce uygulanır.
   measure(dt) {
-    if (dt > 0.25) return; // sekme arka plandaydı / yükleme takılması: ölçme
+    if (dt > 0.1) return; // sekme arka plandaydı / yükleme ya da derleme takılması: pencereye alma
     this._frameTimes.push(dt);
     if (this._frameTimes.length < 150) return;
     const sorted = this._frameTimes.slice().sort((a, b) => a - b);
     const med = sorted[sorted.length >> 1];
     this._frameTimes.length = 0;
+    if (this._sinceUp != null && ++this._sinceUp > 6) this._sinceUp = null; // yükseltmeden sonraki ~15 sn izlenir
     if (this._tierCooldown > 0) { this._tierCooldown--; return; }
-    this._slow = med > 1 / 34 ? (this._slow || 0) + 1 : 0;
-    if (this._slow < 2) return; // iki ardışık yavaş pencere gerekir
-    this._slow = 0; this._tierCooldown = 2;
-    if (this.tier === 2) { this.setTier(1); return; }
-    if (this.scale > 0.76) { this.scale = Math.max(0.75, this.scale - 0.125); this.resize(); }
+    const slow = med > 1 / 28, fast = med < 1 / 52;
+    this._slow = slow ? (this._slow || 0) + 1 : 0;
+    this._fast = fast ? this._fast + 1 : 0;
+    if (this._slow >= 2) { // iki ardışık yavaş pencere (~10 sn)
+      this._slow = 0; this._fast = 0; this._tierCooldown = 2;
+      // az önceki yükseltme kaldırılamadı: bu ölçek bir daha denenmez
+      if (this._sinceUp != null) { this._maxScale = this.scale - 0.125; this._upFails++; this._sinceUp = null; }
+      if (this.tier === 2) { this.setTier(1); return; }
+      if (this.scale > 0.76) { this.scale = Math.max(0.75, this.scale - 0.125); this._needResize = true; }
+      return;
+    }
+    // ~20 sn boyunca rahat (≥52 fps) → ölçeği bir adım geri yükselt (yalnızca daha önce kaldırabildiği düzeye)
+    if (this._fast >= 8 && this.scale < Math.min(1, this._maxScale) - 0.01 && this._upFails < 2) {
+      this._fast = 0; this._tierCooldown = 2; this._sinceUp = 0;
+      this.scale = Math.min(1, this.scale + 0.125); this._needResize = true;
+    }
+  }
+
+  // Bölüm kurulunca gölgelendiricileri önceden derle (ilk görünüşte oyun içinde takılma olmasın). Sahne çizimiyle
+  // aynı durumda (hedef doku, ton eşleme) derlenir ki önbellek anahtarı tutsun.
+  precompile(scene, camera) {
+    try {
+      if (this._needResize) this.resize();
+      if (this.tier === 0) { this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.outputColorSpace = THREE.SRGBColorSpace; this.r.setRenderTarget(null); }
+      else { this.r.toneMapping = THREE.NoToneMapping; this.r.outputColorSpace = THREE.LinearSRGBColorSpace; this.r.setRenderTarget(this.rtScene); }
+      const p = this.r.compileAsync ? this.r.compileAsync(scene, camera) : this.r.compile(scene, camera);
+      p?.catch?.(() => {});
+      this.r.setRenderTarget(null);
+    } catch (e) { console.warn('precompile', e); }
   }
 
   render(scene, camera, time) {
+    if (this._needResize) this.resize();
     const p = this.post, u = this.comp.m.uniforms;
     if (this.tier === 0) {
       // Post yok: doğrudan ekrana, renderer tonemap ile

@@ -420,7 +420,8 @@ export class World {
   // ---------------- Tween ----------------
   tween(obj, key, to, dur, ease = 'inOut') {
     return new Promise(res => {
-      this.tweens = this.tweens.filter(t => !(t.obj === obj && t.key === key));
+      // aynı özelliğe yeni tween gelince eskisini bekleyen (await) askıda kalmasın: sözünü yerine getir
+      this.tweens = this.tweens.filter(t => { if (t.obj === obj && t.key === key) { t.res(); return false; } return true; });
       this.tweens.push({ obj, key, from: obj[key] ?? 0, to, dur: Math.max(0.0001, dur), t: 0, ease, res });
     });
   }

@@ -92,6 +92,10 @@ class LoopHandle {
 
 // ------------------------------------------------------------------ motor
 
+// Hikâye anı sesleri: konumlu çalar ama uzaklıkla bu düzeyin altına inmez (ör. çekirdeğin çatlaması, kapı çarpması,
+// düşerek ölüm). Fabrikadaki cam kırılması bilerek uzak/kısık: listede yok.
+const STORY_NEAR = { core_crack: 0.8, core_shatter: 0.8, door_slam: 0.7, death_fall: 1, impact_big: 0.55, light_burst: 0.6, shadow_tear: 0.6 };
+
 export class AudioEngine {
   constructor(opts = {}) {
     this.opts = opts || {};
@@ -292,13 +296,14 @@ export class AudioEngine {
   }
 
   /** Dinleyiciye göre konum: pan, mesafe kazancı, mesafe alçak geçiren, ek reverb */
-  spatial(x, y) {
+  spatial(x, y, near = 0) {
     const dx = x - this._L.x, dy = (y - this._L.y) * 1.2;
     const d = Math.sqrt(dx * dx + dy * dy);
+    // near (0..1): hikâye anı sesleri için asgari düzey / parlaklık — uzaklık onları fazla kısmasın
     return {
-      pan: clamp(dx / 12, -1, 1) * 0.9,
-      gain: d <= 2 ? 1 : Math.pow(2 / d, 0.9),
-      lp: clamp(22000 / (1 + Math.pow(d / 14, 1.6) * 2.5), 700, this.nyq),
+      pan: clamp(dx / 12, -1, 1) * 0.9 * (1 - near * 0.5),
+      gain: Math.max(near, d <= 2 ? 1 : Math.pow(2 / d, 0.9)),
+      lp: Math.max(near * 9000, clamp(22000 / (1 + Math.pow(d / 14, 1.6) * 2.5), 700, this.nyq)),
       wet: clamp((d - 3) / 30, 0, 0.6),
     };
   }
@@ -449,7 +454,7 @@ export class AudioEngine {
     if (!entry) return null;
     try {
       const o = opts || {};
-      const v = this._voice(o.bus || entry[0], { x: o.x, y: o.y, gain: fin(o.gain, 1), pitch: clamp(fin(o.pitch, 1), 0.25, 4) });
+      const v = this._voice(o.bus || entry[0], { x: o.x, y: o.y, gain: fin(o.gain, 1), pitch: clamp(fin(o.pitch, 1), 0.25, 4), near: o.near ?? STORY_NEAR[name] ?? 0 });
       entry[1](v, o, this);
       v.done();
       return { stop: (f = 0.1) => v.release(f) };
@@ -480,6 +485,7 @@ export class AudioEngine {
   resetScene(fade = 0.4) {
     try {
       for (const h of [...this._loops]) h.stop(fade);
+      this._stLast = {};
       this._want.tension = 0;
       if (this.ctx && this._ten) this._ten.set(0, 0.5);
       if (this._want.music === 'chase') this.music('none', { fade: 1.2 });
@@ -525,9 +531,10 @@ export class AudioEngine {
     if (!this.ctx) return;
     const fn = STINGERS[kind];
     if (!fn) return;
-    // aynı stinger kısa aralıkla tekrar çalınca kulak yorulur: ≥8 sn (şok), ≥5 sn (diğerleri)
+    // aynı stinger kısa aralıkla tekrar çalınca kulak yorulur: ≥4 sn (şok: oynanış uyarısı da olduğu için kısa),
+    // ≥5 sn (diğerleri). Sayaç sahne sıfırlanınca (ölüm/yeniden doğma) temizlenir: hızlı ikinci ölüm de duyulur.
     const now = this.ctx.currentTime, last = (this._stLast ||= {})[kind] ?? -99;
-    if (now - last < (kind === 'shock' ? 8 : 5)) return;
+    if (now - last < (kind === 'shock' ? 4 : 5)) return;
     this._stLast[kind] = now;
     try {
       const v = this._voice('stinger', {});

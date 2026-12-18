@@ -586,7 +586,7 @@ export class Voice {
   setPos(x, y, tc = 0.06) {
     if (!this.dg || !Number.isFinite(x) || !Number.isFinite(y)) return;
     this.x = x; this.y = y;
-    const s = this.eng.spatial(x, y);
+    const s = this.eng.spatial(x, y, this.o.near || 0);
     const t = this.ctx.currentTime;
     if (tc <= 0) {
       this.dg.gain.setValueAtTime(s.gain, t); this.lp.frequency.setValueAtTime(s.lp, t);

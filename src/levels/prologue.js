@@ -400,7 +400,7 @@ async function outro(w, game) {
     await c.wait(3.0);
     c.stinger('reveal');
     await c.wait(1.0);
-    showTitle(4.6);
+    showTitle(4.6, game);
     c.audio.music?.('lullaby', { degrade: 0.12, gain: 0.4 });
     await c.wait(6.0);
     c.fade(1, 2.2);
@@ -409,13 +409,7 @@ async function outro(w, game) {
   game.nextLevel();
 }
 
-export function showTitle(dur = 4) {
-  const el = document.createElement('div');
-  el.className = 'titlecard';
-  el.textContent = 'GÖLGESİZ';
-  document.body.appendChild(el);
-  requestAnimationFrame(() => el.classList.add('on'));
-  document.body.classList.add('titleon'); // başlık kartında duraklat düğmesi görünmesin
-  setTimeout(() => el.classList.remove('on'), dur * 1000);
-  setTimeout(() => { el.remove(); document.body.classList.remove('titleon'); }, dur * 1000 + 2500);
+// Başlık kartı oyun saatiyle çalışır (duraklatınca durur ve gizlenir): Game.titleCard
+export function showTitle(dur = 4, game) {
+  game.titleCard('GÖLGESİZ', dur);
 }

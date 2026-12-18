@@ -70,7 +70,9 @@ export class Actor {
     }
     for (const { m, c } of this._mats) {
       const g = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
-      m.color.setRGB(c.r + (g * 0.8 - c.r) * k, c.g + (g * 0.82 - c.g) * k, c.b + (g * 0.86 - c.b) * k);
+      // kısmi soldurma: rengin bir kısmı kalır (kil manken gibi tek düze gri olmasın)
+      const kc = k * 0.8;
+      m.color.setRGB(c.r + (g * 0.8 - c.r) * kc, c.g + (g * 0.82 - c.g) * kc, c.b + (g * 0.86 - c.b) * kc);
       if (m.map) m.userData.drain = k;
     }
     if (!this._drainPatched) {
@@ -79,7 +81,12 @@ export class Actor {
         m.onBeforeCompile = sh => {
           sh.uniforms.drain = { get value() { return m.userData.drain || 0; } };
           sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float drain;')
-            .replace('#include <map_fragment>', '#include <map_fragment>\n{ float gg = dot(diffuseColor.rgb, vec3(0.3,0.59,0.11)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(gg) * vec3(0.85,0.88,0.92), drain); }');
+            // doku: renk %70'e kadar solar ama kumaş/yüz ayrıntısının kontrastı korunur, hatta artar; biraz da kararır
+            .replace('#include <map_fragment>', `#include <map_fragment>
+{ float gg = dot(diffuseColor.rgb, vec3(0.3,0.59,0.11));
+  vec3 c = mix(diffuseColor.rgb, vec3(gg) * vec3(0.86,0.89,0.93), drain * 0.7);
+  c = max(vec3(0.0), (c - 0.16) * (1.0 + 0.55 * drain) + 0.16);
+  diffuseColor.rgb = c * (1.0 - 0.14 * drain); }`);
         };
         m.needsUpdate = true;
       }

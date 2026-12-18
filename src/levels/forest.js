@@ -118,9 +118,9 @@ export const FOREST = {
     }
     w.silhouette([[-20, 6], [20, 10], [60, 8], [100, 13], [150, 10], [200, 14], [240, 11]], -95, 0x0c1215);
     factoryHorizon(w, 280, -110, { scale: 1.2, y: 10 });
-    // tekerlek izleri
-    const trackM = new THREE.MeshBasicMaterial({ color: 0x1c1a16, transparent: true, opacity: 0.55, depthWrite: false });
-    for (const zz of [0.55, 1.45]) for (const [a, b] of [[-14, 14], [33, 54], [61, 63], [70, 80]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(b - a, 0.2), trackM); m.rotation.x = -Math.PI / 2; m.position.set((a + b) / 2, H((a + b) / 2, zz) + 0.012, zz); w.scene.add(m); }
+    // kamyon tekerlek izleri: çamura basılmış, kenarları düzensiz, desenli, alçak kamera açısında ince çizgiye dönüşmesin diye düşük kontrastlı oluklar.
+    // (Önceden dümdüz, eşit genişlikte iki koyu şeritti: tren rayı gibi okunuyordu.)
+    trackRuts(w, H, [[-14, 14], [33, 54], [61, 63.5], [70, 80]]);
     // ağaçlardan sarkan çocuk ayakkabıları
     w.prop('deadtree2', 9, H(9, -1.6) - 0.2, -1.6, { height: 7, dark: 0.45 });
     hangingShoe(w, 8.4, 3.6, -1.3, 0x6a3a22); hangingShoe(w, 9.3, 3.9, -1.4, 0x2a3a6a); hangingShoe(w, 9.9, 3.3, -1.2, 0x7a2a2a);
@@ -290,4 +290,41 @@ async function capture(w, game) {
   game.input.showShadowButton(true);
   pulseShadowButton(game, true);
   game.checkpoint(4);
+}
+
+// Çamurlu tekerlek izi: zemini izleyen, hafif kıvrılan, genişliği değişen şerit; uçlarda ve aralarda silikleşir.
+function trackRuts(w, H, spans) {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 64; const g = cv.getContext('2d');
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const img = g.createImageData(256, 64), d = img.data;
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 256; x++) {
+    const v = Math.abs(y - 31.5) / 32; // 0 orta, 1 kenar
+    const edge = 0.78 + 0.12 * Math.sin(x * 0.21) * Math.sin(x * 0.053 + 1) + (rnd() - 0.5) * 0.12;
+    let a = 1 - Math.min(1, Math.max(0, (v - edge + 0.18) / 0.18)); // düzensiz, yumuşak kenar
+    const lip = Math.max(0, 1 - Math.abs(v - edge + 0.08) / 0.1); // kenarda itilmiş çamur sırtı (biraz açık)
+    const tread = (Math.abs(((x + Math.abs(y - 31.5) * 0.9) % 16) - 8) < 2.2 && v < 0.62) ? 1 : 0; // diş izleri (ok başı deseni)
+    const n = (rnd() - 0.5) * 0.25;
+    let c = 0.34 + n - tread * 0.12 + lip * 0.28 - (1 - v) * 0.08;
+    const i = (y * 256 + x) * 4; d[i] = 255 * c; d[i + 1] = 235 * c; d[i + 2] = 205 * c; d[i + 3] = 255 * a * (0.85 + n * 0.4);
+  }
+  g.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(cv); tex.wrapS = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, color: 0x5a4a3a, roughness: 0.5, metalness: 0, transparent: true, depthWrite: false, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  for (const [zz, ph] of [[0.55, 0], [1.45, 2.1]]) for (const [a, b] of spans) {
+    const n = Math.max(2, Math.ceil((b - a) / 0.2)), pos = [], uv = [], col = [], idx = [];
+    for (let i = 0; i <= n; i++) {
+      const x = a + (b - a) * i / n;
+      const zc = zz + Math.sin(x * 0.37 + ph) * 0.07 + Math.sin(x * 1.3 + ph * 2) * 0.025; // tekerlek hafif kıvrılır
+      const hw = 0.13 + 0.035 * Math.sin(x * 0.9 + ph) + 0.02 * Math.sin(x * 3.1); // basınca göre genişlik
+      const end = Math.min(1, (x - a) / 1.2, (b - x) / 1.2); // uçlarda silinir
+      const gap = 0.55 + 0.45 * Math.min(1, Math.max(0, Math.sin(x * 0.23 + ph * 3) * 2 + 1.2)); // yer yer çimen/sert toprakta zayıflar
+      const al = Math.max(0, end) * gap;
+      for (const s of [-1, 1]) { const z = zc + s * hw; pos.push(x, H(x, z) + 0.008, z); uv.push(x / 1.6, s < 0 ? 0 : 1); col.push(1, 1, 1, al); }
+      if (i < n) { const k = i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4)); geo.setIndex(idx); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.renderOrder = 2; w.scene.add(m);
+  }
 }

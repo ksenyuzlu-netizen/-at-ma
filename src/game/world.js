@@ -1,7 +1,7 @@
 // Oyun dünyası: sahne, ortam, katılar, varlıklar, ışık kaynakları, tetikleyiciler, kontrol noktaları.
 import * as THREE from 'three';
 import { Solid, segmentBlocked, overlap } from '../engine/physics.js';
-import { makeTexture, gradientTexture } from '../engine/textures.js';
+import { makeTexture, gradientTexture, sharedTextures } from '../engine/textures.js';
 import { pbrMaterial, worldUV, pbrTile, hasPBR } from '../engine/pbr.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { instance, image } from '../engine/assets.js';
@@ -9,6 +9,8 @@ import { makeLightCone, makeShaft, makeFogLayer, Particles, Burst, shared, flash
 import { BreathVapor } from '../entities/breathing.js';
 
 const SPOT_POOL = 4, POINT_POOL = 4, SPOT_SHADOWS = 2;
+const LONG_RANGE = 16, REF_D = 4; // uzun menzilli ışık eşiği ve zemin lekesinin telafi edildiği başvuru mesafesi (m)
+const ignored = (L, s) => !!L.ignoreSolid && (s === L.ignoreSolid || (Array.isArray(L.ignoreSolid) && L.ignoreSolid.includes(s)));
 
 // Doku tekrarını kır: dünya konumuna bağlı geniş ölçekli ton değişimi + dokunun döndürülmüş ikinci örneği
 function macroVariation(sh) {
@@ -109,7 +111,8 @@ export class World {
       s.map = flashlightCookie(); s.penumbra = 0.3; // hepsi aynı görünür: yuva değişince ışığın deseni/şiddeti zıplamaz
       if (i < SPOT_SHADOWS) {
         s.castShadow = true;
-        const mob = game?.renderer?.isMobile; s.shadow.mapSize.set(mob ? 512 : 1024, mob ? 512 : 1024);
+        // mobilde 512: isMobile açıkça oyundan okunur (çıplak `game` sayfadaki <div id=game> öğesine çözülüyordu)
+        const mob = !!this.game?.renderer?.isMobile; s.shadow.mapSize.set(mob ? 512 : 1024, mob ? 512 : 1024);
         s.shadow.bias = -0.0006; s.shadow.normalBias = 0.035; s.shadow.camera.near = 0.15;
       } else s.castShadow = false;
       this.scene.add(s, s.target); this.spots.push(s);
@@ -264,19 +267,57 @@ export class World {
   water(x0, x1, y, o = {}) {
     const w = { x0, x1, y, deep: o.deep || 0 };
     this.waters.push(w);
-    // su: hafif şeffaf, ay ışığında parlayan, yağmur halkalarıyla kıpırdayan yüzey
+    // su: hafif şeffaf, gökyüzünü soluk yansıtan (sahte yansıma, Fresnel), ay ışığında yer yer parlayan, yağmur
+    // halkalarıyla kıpırdayan yüzey; uzak kenarı sise karışır. Tek geçiş, dokusuz: telefonda ucuz.
     const front = o.front ?? 2, depth = o.depth ?? 10;
-    const mat = new THREE.MeshStandardMaterial({ color: 0x0f181e, roughness: 0.3, metalness: 0.1, transparent: true, opacity: 0.86 });
+    const rain = o.rain ?? this.particles.some(p => p.type === 'rain');
+    const sky = new THREE.Color(this.hemi.color).multiplyScalar(this.hemi.intensity * 0.16).lerp(this.scene.fog?.color ?? new THREE.Color(0x1a2028), 0.35);
+    const glint = new THREE.Color(this.moon.color).multiplyScalar(Math.min(2.5, this.moon.intensity * 1.6));
+    const mat = new THREE.MeshStandardMaterial({ color: 0x1b2a35, roughness: 0.24, metalness: 0.1, transparent: true, opacity: 0.88 });
+    const U = { time: shared.time, wRain: { value: rain ? 1 : 0 }, wFar: { value: -depth }, wFade: { value: Math.min(6, depth * 0.35) }, wSky: { value: sky }, wGlint: { value: glint } };
     mat.onBeforeCompile = sh => {
-      sh.uniforms.time = shared.time;
+      Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWp = (modelMatrix * vec4(transformed,1.0)).xyz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float time; varying vec3 vWp;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+uniform float time, wRain, wFar, wFade; uniform vec3 wSky, wGlint; varying vec3 vWp;
+float wH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float wN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(wH(i), wH(i + vec2(1.0, 0.0)), f.x), mix(wH(i + vec2(0.0, 1.0)), wH(i + vec2(1.0, 1.0)), f.x), f.y); }
+// tek hücrelik yağmur halkası: (yükseklik türevi xz, parlaklık)
+vec3 wRing(vec2 p, float cell, float rate, float seed) {
+  vec2 c = floor(p / cell); float h = wH(c + seed), cyc = time * rate + h, ph = fract(cyc);
+  float on = step(0.55, wH(c + seed + floor(cyc) * 1.7)); // her turda hücrelerin ancak bir kısmına damla düşer
+  vec2 ctr = (c + 0.25 + 0.5 * vec2(h, wH(c + seed + 7.3))) * cell; vec2 d = p - ctr; float r = length(d), R = ph * cell * 0.42;
+  float band = on * exp(-pow((r - R) / (0.022 + 0.03 * ph), 2.0)) * (1.0 - ph) * (1.0 - ph);
+  return vec3(d / max(r, 1e-3) * band, band); }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-          { vec2 p = vWp.xz; float w = sin(p.x * 3.1 + time * 1.3) * 0.5 + sin(p.y * 2.3 - time * 0.9 + p.x) * 0.5 + sin((p.x + p.y) * 7.0 + time * 2.7) * 0.25;
-            float wz = cos(p.y * 3.4 + time * 1.1) * 0.5 + cos(p.x * 2.6 + time * 0.7 - p.y) * 0.5;
-            normal = normalize(normal + vec3(w, 0.0, wz) * 0.06); }`)
-        ;
+          vec2 wp = vWp.xz; float wv = sin(wp.x * 3.1 + time * 1.3) * 0.5 + sin(wp.y * 2.3 - time * 0.9 + wp.x) * 0.5 + sin((wp.x + wp.y) * 7.0 + time * 2.7) * 0.25;
+          float wz = cos(wp.y * 3.4 + time * 1.1) * 0.5 + cos(wp.x * 2.6 + time * 0.7 - wp.y) * 0.5;
+          vec3 rg = wRain * (wRing(wp, 0.9, 0.9, 0.0) + wRing(wp + 0.45, 1.3, 0.7, 3.1));
+          vec2 wg = vec2(wv, wz) * 0.06 + rg.xy * 0.28;
+          normal = normalize(normal + vec3(wg.x, 0.0, wg.y));`)
+        .replace('#include <opaque_fragment>', `
+          { // sahte yansıma: göğün/sisin soluk rengi, bakış açısı yataylaştıkça güçlenir (Fresnel); ay pırıltıları
+            vec3 Nw = normalize(vec3(-wg.x, 1.0, -wg.y)), Vw = normalize(cameraPosition - vWp);
+            float fres = 0.02 + 0.98 * pow(1.0 - max(dot(Nw, Vw), 0.0), 5.0);
+            vec3 Rw = reflect(-Vw, Nw);
+            outgoingLight += wSky * fres * (0.75 + 0.5 * smoothstep(-0.2, 0.6, Rw.y));
+            // ay pırıltısı: ince, kıpır kıpır dalgacıkların ışığı kameraya yansıttığı yerlerde; yalnızca doğrudan ışık
+            // alan (gölgede/menfez altında olmayan) yüzeyde, seyrek yamalar halinde
+            vec2 gp = vWp.xz * vec2(7.0, 15.0);
+            float g1 = wN(gp + vec2(time * 1.7, time * 0.6)) - 0.5, g2 = wN(gp * 1.9 + vec2(-time * 2.3, 11.0 + time)) - 0.5;
+            vec3 Ng = normalize(Nw + vec3(g1 * 0.5 + g2 * 0.25, 0.0, g2 * 0.5 - g1 * 0.2));
+            float gl = pow(max(dot(reflect(-Vw, Ng), normalize(vec3(0.15, 0.62, -0.77))), 0.0), 90.0);
+            vec2 mp = vWp.xz * 0.45 + vec2(time * 0.04, 0.0); vec2 mi = floor(mp), mf = fract(mp); mf = mf * mf * (3.0 - 2.0 * mf);
+            float wPat = mix(mix(wH(mi), wH(mi + vec2(1.0, 0.0)), mf.x), mix(wH(mi + vec2(0.0, 1.0)), wH(mi + vec2(1.0, 1.0)), mf.x), mf.y);
+            float lit = clamp(dot(reflectedLight.directDiffuse, vec3(0.333)) / max(dot(diffuseColor.rgb, vec3(0.333)), 1e-3) * 0.6, 0.0, 1.0);
+            outgoingLight += wGlint * (gl * smoothstep(0.45, 0.85, wPat) * lit * 0.9 + rg.z * 0.1 * fres);
+            diffuseColor.a = mix(diffuseColor.a, 1.0, fres * 0.5);
+            diffuseColor.a *= smoothstep(wFar, wFar + wFade, vWp.z); // uzak kenar sise karışır (keskin çizgi yok)
+          }
+          #include <opaque_fragment>`);
     };
+    mat.customProgramCacheKey = () => 'water2';
     const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, depth + front, 1, 1), mat);
     m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y, (front - depth) / 2); m.receiveShadow = true; m.renderOrder = 4;
     this.scene.add(m); w.mesh = m;
@@ -308,7 +349,10 @@ export class World {
       harmBoy: o.harmBoy ?? (o.kind === 'hunter' || o.kind === 'search'),
       burnShadow: o.burnShadow ?? (o.kind !== 'soft'),
       scareHound: o.scareHound ?? (o.kind === 'lamp' || o.kind === 'search'),
+      poolRef: o.poolRef, // uzun menzilli ışığın zemin lekesi telafisinin başvuru mesafesi (varsayılan REF_D)
+      ignoreSolid: o.ignoreSolid ?? null, // ışığın içinden geçtiği katı(lar): lambanın kendi platformu vb. (tek katı ya da dizi)
     };
+    L.baseIntensity = L.intensity; // görünür koni, ışığın o anki şiddetini bu değere oranla izler
     if (o.volume !== false && !L.point) {
       L.cone = makeLightCone({ length: L.range, angle: L.angle, color: L.color, intensity: o.volume ?? 0.35 });
       // tasarlanan hacim yoğunluğu kullanılsın (önceden hep 0.35'e eziliyordu: kapıdan sızan ışık katı bir mercek gibiydi)
@@ -333,18 +377,19 @@ export class World {
       let a = Math.atan2(dy, dx) - L.dir; a = Math.atan2(Math.sin(a), Math.cos(a));
       if (Math.abs(a) > L.angle) return false;
     }
-    return !segmentBlocked(L.x, L.y, px, py, this.solids, s => !s.grate && s !== L.ignoreSolid);
+    return !segmentBlocked(L.x, L.y, px, py, this.solids, s => !s.grate && !ignored(L, s));
   }
 
   // 2B ışın: (x,y)'den (dx,dy) yönünde ilk katıya uzaklık (yoksa maxLen)
+  // Son çağrıda en yakın çarpma yatay bir yüze (zemin/tavan) mi oldu: this._rayHitFloor
   rayHit(x, y, dx, dy, maxLen, pred) {
-    let best = maxLen;
+    let best = maxLen; this._rayHitFloor = false;
     for (const s of this.solids) {
       if (s.enabled === false || s.oneWay || s.grate || (pred && !pred(s))) continue;
-      let t0 = 0, t1 = best;
+      let t0 = 0, t1 = best, horiz = false;
       if (Math.abs(dx) < 1e-6) { if (x < s.x || x > s.x + s.w) continue; } else { let a = (s.x - x) / dx, b = (s.x + s.w - x) / dx; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b); }
-      if (Math.abs(dy) < 1e-6) { if (y < s.y || y > s.y + s.h) continue; } else { let a = (s.y - y) / dy, b = (s.y + s.h - y) / dy; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b); }
-      if (t0 <= t1 && t0 > 0.02 && t0 < best) best = t0;
+      if (Math.abs(dy) < 1e-6) { if (y < s.y || y > s.y + s.h) continue; } else { let a = (s.y - y) / dy, b = (s.y + s.h - y) / dy; if (a > b) [a, b] = [b, a]; if (a >= t0) horiz = true; t0 = Math.max(t0, a); t1 = Math.min(t1, b); }
+      if (t0 <= t1 && t0 > 0.02 && t0 < best) { best = t0; this._rayHitFloor = horiz && dy < 0; }
     }
     return best;
   }
@@ -363,26 +408,24 @@ export class World {
         lvl *= 1 - L.flicker * (h(k) < 0.08 ? h(k + 0.5) : 0); }
       if (L.pulse && L.on) { const ph = (this.time * (L.pulseRate || 1.1)) % 1; const beat = Math.exp(-ph * 7) + 0.6 * Math.exp(-Math.max(0, ph - 0.22) * 9) * (ph > 0.22 ? 1 : 0); lvl *= (1 - L.pulse) + L.pulse * Math.min(1, beat * 1.2); }
       L.level += (lvl - L.level) * Math.min(1, dt * 20);
-      if (L.cone) {
-        L.cone.visible = L.level > 0.02;
-        L.cone.position.set(L.x, L.y, L.z);
-        L.cone.rotation.set(0, 0, 0);
-        L.cone.lookAt(L.x + Math.cos(L.dir), L.y + Math.sin(L.dir), L.z);
-        L.cone.material.uniforms.intensity.value = (L.coneIntensity ?? 0.35) * L.level;
-        // huzmenin vurduğu zeminin yüksekliği (yumuşak bitiş için)
-        // her karede hesaplanır ve yumuşatılır (önceden 0.25 sn'de bir atlıyordu: huzme bir karede yok olup boy değiştiriyordu)
-        {
-          // huzme ekseninde ilk çarptığı katı (duvar/kutu/zemin): koni orada biter
-          const hit = this.rayHit(L.x, L.y, Math.cos(L.dir), Math.sin(L.dir), L.range, s => s !== L.ignoreSolid);
-          const U = L.cone.material.uniforms, ka = 1 - Math.exp(-dt * (hit < U.hitLen.value ? 14 : 6));
-          U.hitLen.value = L._hitInit ? U.hitLen.value + (hit - U.hitLen.value) * ka : hit;
+      // huzme ekseninde ilk çarptığı katı: koni orada biter, uzun menzilli ışığın zemin lekesi bu mesafeye göre telafi edilir
+      const longRange = L.range >= LONG_RANGE;
+      if ((L.cone || longRange) && !L.point && L.level > 0.02) {
+        const hit = this.rayHit(L.x, L.y, Math.cos(L.dir), Math.sin(L.dir), L.range, s => !ignored(L, s)), floorHit = this._rayHitFloor;
+        L._hitD = L._hitD == null ? hit : L._hitD + (hit - L._hitD) * (1 - Math.exp(-dt * 8));
+        if (L.cone) {
+          // her karede hesaplanır ve yumuşatılır (önceden 0.25 sn'de bir atlıyordu: huzme bir karede yok olup boy değiştiriyordu)
+          // zemine çarpan huzme eksene dik bir düzlemle havada kesilmez (küt "boru kapağı"): zemin yüksekliğinde biter
+          const U = L.cone.material.uniforms, hl = floorHit ? L.range : hit, ka = 1 - Math.exp(-dt * (hl < U.hitLen.value ? 14 : 6));
+          U.hitLen.value = L._hitInit ? U.hitLen.value + (hl - U.hitLen.value) * ka : hl;
           // zemin yüksekliği: huzmenin yere değdiği noktanın altındaki zemin (orta noktadan değil)
           const ex = L.x + Math.cos(L.dir) * Math.min(hit, L.range * 0.9); let fy = -1e4;
-          for (const s of this.solids) if (s.enabled !== false && !s.oneWay && ex >= s.x && ex <= s.x + s.w && s.y + s.h <= L.y + 0.05 && s.y + s.h > fy) fy = s.y + s.h;
+          for (const s of this.solids) if (s.enabled !== false && !s.oneWay && !ignored(L, s) && ex >= s.x && ex <= s.x + s.w && s.y + s.h <= L.y + 0.05 && s.y + s.h > fy) fy = s.y + s.h;
           U.floorY.value = L._hitInit ? U.floorY.value + (fy - U.floorY.value) * (1 - Math.exp(-dt * 6)) : fy; L._hitInit = true;
         }
       }
       if (L.sprite) { L.sprite.position.set(L.x, L.y, L.z + 0.05); L.sprite.material.opacity = L.level; }
+      L._poolK = 0;
     }
     // Havuzlar: ışıklar kameraya en yakın olanlardan seçilir ama YAPIŞKAN ve YUMUŞAK: atanmış ışık yerini kolay
     // kaptırmaz (histerezis), çıkan ışık sönerek gider, giren ışık yanarak gelir. Önceden her karede yeniden
@@ -391,14 +434,39 @@ export class World {
       s.position.set(L.x, L.y, L.z); s.target.position.set(L.x + Math.cos(L.dir) * 4, L.y + Math.sin(L.dir) * 4, L.z - 0.2);
       const torch = L.owner || L.kind === 'hunter' || L.kind === 'search';
       s.map = torch ? flashlightCookie() : softCookie(); s.penumbra = torch ? 0.3 : 0.85;
-      s.color.copy(L.color); s.intensity = L.intensity * L.level * 1.25 * k; s.angle = Math.min(1.2, L.angle * 1.25); s.distance = L.range * 1.4;
-    }, s => { s.intensity = 0; s.distance = 0.05; s.position.set(cx, -500, 0); s.target.position.set(cx, -501, 0); });
+      // uzun menzilli ışık (projektör, gözcü lambası, finalin huzmesi): sönüm 1.6 ile 16 m'deki zemin lekesi 3 m'deki bir
+      // el fenerininkinden sönüktü. Lekenin parlaklığı, çarptığı mesafe REF_D'den uzaksa o mesafeye göre telafi edilir.
+      // (L.poolRef: ışığa özel başvuru mesafesi; büyüdükçe leke sönükleşir, Infinity telafiyi kapatır)
+      const ref = L.poolRef ?? REF_D, comp = L.range >= LONG_RANGE && L._hitD > ref ? Math.min(16, Math.pow(L._hitD / ref, s.decay)) : 1;
+      s.color.copy(L.color); s.intensity = L.intensity * L.level * 1.25 * k * comp; s.angle = Math.min(1.2, L.angle * 1.25); s.distance = L.range * 1.4;
+      // projektörün/lambanın kendi gövdesi (ışık modelin başının içinde) zemin lekesini gölgede bırakmasın
+      if (s.castShadow) { const near = L.shadowNear ?? (L.kind === 'search' || L.range >= LONG_RANGE ? 1.2 : 0.15), sc = s.shadow.camera;
+        if (sc.near !== near) { sc.near = near; sc.updateProjectionMatrix(); } }
+      L._poolK = k;
+    }, s => { s.intensity = 0; s.distance = 0.05; s.position.set(cx, -500, 0); s.target.position.set(cx, -501, 0); }, SPOT_SHADOWS);
     this._assignPool(this.points, this.lights.filter(l => l.point && l.level > 0.02), cx, dt, (p, L, k) => {
       p.position.set(L.x, L.y, L.z); p.color.copy(L.color); p.intensity = L.intensity * L.level * k; p.distance = L.range * 1.6;
     }, p => { p.intensity = 0; });
+    // Görünür koni: ışığın gerçek durumunu izler. Seviye (açık/kapalı, titreme, nabız) × şiddetin tasarlanan değere oranı
+    // (şiddeti 0'a inen ışığın konisi de söner) × havuz ağırlığı (yerde ışığı olmayan, havuza giremeyen ışığın konisi yok).
+    for (const L of this.lights) {
+      if (!L.cone) continue;
+      const r = L.baseIntensity > 0 ? Math.max(0, L.intensity) / L.baseIntensity : 1;
+      const vis = r <= 1 ? r : Math.min(2, 1 + 0.35 * Math.log2(r));
+      const a = (L.coneIntensity ?? 0.35) * L.level * vis * L._poolK;
+      L.cone.visible = a > 0.002;
+      L.cone.material.uniforms.intensity.value = a;
+      if (L.cone.visible) {
+        L.cone.position.set(L.x, L.y, L.z);
+        L.cone.rotation.set(0, 0, 0);
+        L.cone.lookAt(L.x + Math.cos(L.dir), L.y + Math.sin(L.dir), L.z);
+      }
+    }
   }
 
-  _assignPool(pool, cands, cx, dt, apply, idle) {
+  // shadowSlots: havuzun ilk N yuvası gölge düşürür; gölgenin en çok önemli olduğu ışıklar (çocuğun gölgesini duvara düşüren
+  // avcı/fener/projektör, yakındaki lamba) bu yuvalara alınır. Yuva değiştirmek ışığı oynatmaz: yalnızca gölgesi el değiştirir.
+  _assignPool(pool, cands, cx, dt, apply, idle, shadowSlots = 0) {
     const score = L => Math.abs(L.x - cx) - (pool.some(s => s.userData.L === L) ? 2.5 : 0) - (L.owner ? 3 : 0) - (L.kind === 'search' ? 2 : 0);
     const want = cands.sort((a, b) => score(a) - score(b)).slice(0, pool.length);
     for (const s of pool) {
@@ -407,12 +475,22 @@ export class World {
       u.k = keep ? Math.min(1, u.k + dt * 4) : Math.max(0, u.k - dt * 5);
       if (!keep && u.k <= 0) u.L = null;
     }
-    // boş yuvalara yeni ışık (gölgeli yuvalar önce: öncelikli ışık gölgeli yuvaya)
+    const shPri = L => Math.abs(L.x - cx) - (L.owner || L.kind === 'hunter' ? 5 : 0) - (L.harmBoy ? 3 : 0) - (L.burnShadow ? 1.5 : 0) + (L.kind === 'soft' && !L.burnShadow ? 3 : 0);
+    // boş yuvalara yeni ışık: gölge önceliği yüksek ışık önce gölgeli yuvaya, düşük olan önce gölgesiz yuvaya
     for (const L of want) {
       if (pool.some(s => s.userData.L === L)) continue;
-      const s = pool.find(s => !s.userData.L);
-      if (!s) break;
+      const free = pool.filter(s => !s.userData.L);
+      if (!free.length) break;
+      const sh = free.filter(s => pool.indexOf(s) < shadowSlots), ns = free.filter(s => pool.indexOf(s) >= shadowSlots);
+      const s = (shPri(L) < 4 ? sh[0] || ns[0] : ns[0] || sh[0]);
       s.userData.L = L; s.userData.k = this.time < 0.5 ? 1 : 0;
+    }
+    // gölgesiz yuvadaki ışık, gölgeli yuvadakinden belirgin biçimde daha önemliyse yer değiştirirler (histerezisli)
+    for (let i = 0; i < shadowSlots; i++) {
+      const a = pool[i].userData;
+      let best = -1, bp = a.L ? shPri(a.L) - 2 : 1e9;
+      for (let j = shadowSlots; j < pool.length; j++) { const b = pool[j].userData; if (b.L && b.k > 0.5 && shPri(b.L) < bp) { bp = shPri(b.L); best = j; } }
+      if (best >= 0) { const b = pool[best].userData; [a.L, b.L] = [b.L, a.L]; [a.k, b.k] = [b.k, a.k]; }
     }
     for (const s of pool) { const u = s.userData; if (u.L && u.k > 0) apply(s, u.L, u.k * u.k * (3 - 2 * u.k)); else idle(s); }
   }
@@ -450,9 +528,11 @@ export class World {
     // ay ışığı gölge kamerası odağı takip eder
     // gölge kamerası doku pikseline oturtulur: kamera yürürken ay gölgeleri kıpırdamasın
     const q = this._moonQ ??= new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(this.moonDir, new THREE.Vector3(), new THREE.Vector3(0, 1, 0)));
-    const qi = this._moonQi ??= q.clone().invert(), tex = 32 / this.moon.shadow.mapSize.x;
+    // doku pikseli her eksende ayrı: gölge alanı 32 m geniş ama 20 m yüksek (iki eksende de 32/1024 kenarları kıpırdatıyordu)
+    const qi = this._moonQi ??= q.clone().invert(), sc = this.moon.shadow.camera, ms = this.moon.shadow.mapSize;
+    const texX = (sc.right - sc.left) / ms.x, texY = (sc.top - sc.bottom) / ms.y;
     const v = (this._moonV ??= new THREE.Vector3()).set(f.x, f.y - 1, 0).applyQuaternion(qi);
-    v.x = Math.round(v.x / tex) * tex; v.y = Math.round(v.y / tex) * tex; v.applyQuaternion(q);
+    v.x = Math.round(v.x / texX) * texX; v.y = Math.round(v.y / texY) * texY; v.applyQuaternion(q);
     this.moon.target.position.copy(v);
     this.moon.position.copy(this.moon.target.position).addScaledVector(this.moonDir, 30);
     this.fill.position.set(f.x, f.y + 1.2, 3.2);
@@ -485,9 +565,43 @@ export class World {
     return ground?.mat || this.env?.surface || 'dirt';
   }
 
+  // Bölüm kapanırken (ölüm, yeniden başlatma, bölüm geçişi) GPU kaynaklarını açıkça serbest bırakır: ışıkların gölge
+  // haritaları hemen; geometri, malzeme ve dokular ise yeni bölüm en az bir kez çizildikten SONRA ve yalnızca yeni
+  // sahnede kullanılmıyorlarsa. Böylece ortak gölgelendirici programları ve aynı kaynaktan (Source) gelen GPU dokuları
+  // yeni bölümde yeniden derlenip yüklenmez; önbellekteki paylaşılan dokular (PBR, fener deseni, parçacık lekesi) hiç
+  // bırakılmaz.
   dispose() {
-    this.scene.traverse(o => { if (o.geometry) o.geometry.dispose?.(); if (o.material?.map?.isCanvasTexture) o.material.map.dispose(); });
+    const geos = new Set(), mats = new Set(), skels = new Set();
+    // önce topla, sonra varlıkları kapat: varlıklar kendi meshlerini sahneden çıkarabiliyor
+    this.scene.traverse(o => {
+      if (o.isLight && o.shadow?.map) o.shadow.dispose();
+      if (o.isSkinnedMesh) skels.add(o.skeleton); // her klonun kendi kemik dokusu var (DataTexture)
+      if (o.geometry) geos.add(o.geometry);
+      for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) mats.add(m);
+    });
+    const texOf = (m, out) => {
+      for (const v of Object.values(m)) if (v?.isTexture) out.add(v);
+      for (const u of Object.values(m.uniforms || {})) { const v = u?.value; if (v?.isTexture) out.add(v); else if (Array.isArray(v)) for (const t of v) if (t?.isTexture) out.add(t); }
+      return out;
+    };
     for (const e of this.entities) e.dispose && e.dispose();
+    this.scene.traverse(o => { if (o.isLight && o.shadow?.map) o.shadow.dispose(); }); // varlıkların eklediği son ışıklar
+    const texs = new Set(); for (const m of mats) texOf(m, texs);
+    if (this.scene.background?.isTexture) texs.add(this.scene.background);
+    const game = this.game, R = game?.renderer?.r, f0 = R?.info.render.frame ?? 0, t0 = performance.now();
+    const free = () => {
+      // yeni bölüm henüz çizilmediyse bekle (en fazla ~3 sn)
+      if (R && R.info.render.frame < f0 + 2 && performance.now() - t0 < 3000) { setTimeout(free, 60); return; }
+      const live = game?.world && game.world !== this ? game.world.scene : null;
+      const lg = new Set(), lm = new Set(), lt = new Set(), lk = new Set();
+      live?.traverse(o => { if (o.geometry) lg.add(o.geometry); if (o.isSkinnedMesh) lk.add(o.skeleton); for (const m of Array.isArray(o.material) ? o.material : o.material ? [o.material] : []) { lm.add(m); texOf(m, lt); } });
+      if (live?.background?.isTexture) lt.add(live.background);
+      for (const k of skels) if (!lk.has(k)) k?.dispose?.();
+      for (const g of geos) if (!lg.has(g)) g.dispose?.();
+      for (const m of mats) if (!lm.has(m)) m.dispose?.();
+      for (const t of texs) if (!lt.has(t) && !sharedTextures.has(t)) t.dispose?.();
+    };
+    setTimeout(free, 0);
   }
 }
 

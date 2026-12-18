@@ -20,6 +20,10 @@ function valueNoise(ctx, w, h, scale, amp, r, alpha = 1) {
 }
 
 const cache = new Map();
+// Bölümler arasında paylaşılan (önbellekteki) dokular: World.dispose() bunları serbest bırakmaz, yoksa her ölümde
+// yeniden GPU'ya yüklenirlerdi. Önbellekten alınan dokunun .clone()'u paylaşılmış sayılmaz (kendi nesnesidir).
+export const sharedTextures = new WeakSet();
+export function markShared(t) { if (t) sharedTextures.add(t); return t; }
 export function makeTexture(kind, opts = {}) {
   const key = kind + JSON.stringify(opts);
   if (cache.has(key)) return cache.get(key);
@@ -115,7 +119,7 @@ export function makeTexture(kind, opts = {}) {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  cache.set(key, tex);
+  cache.set(key, markShared(tex));
   return tex;
 }
 
@@ -129,7 +133,7 @@ export function softDot(size = 64, inner = 'rgba(255,255,255,1)') {
   g.addColorStop(0, inner); g.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = g; ctx.fillRect(0, 0, size, size);
   const t = new THREE.CanvasTexture(c);
-  cache.set(key, t);
+  cache.set(key, markShared(t));
   return t;
 }
 

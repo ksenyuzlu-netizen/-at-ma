@@ -1,7 +1,7 @@
 // Görsel efektler: hacimsel ışık konileri, ışık huzmeleri, sis katmanları,
 // parçacıklar (toz, yağmur, kar, kül, kıvılcım), mürekkep (gölge) malzemesi.
 import * as THREE from 'three';
-import { softDot } from './textures.js';
+import { softDot, markShared } from './textures.js';
 
 const NOISE_GLSL = `
 float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -12,40 +12,86 @@ float n3(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
 export const shared = { time: { value: 0 } };
 
 // ---- Hacimsel ışık konisi ----
+// Görüş ışınının koni içinde kat ettiği yol analitik olarak bulunur ve yoğunluk bu yol boyunca birkaç örnekle
+// toplanır (ışın-koni kesişimi). Böylece:
+//  - huzme ortadan kenara çan biçiminde söner, uzak uca doğru zayıflar (ucu en parlak değildir);
+//  - zemine/duvara çarptığı yerde yumuşakça biter (kesik "boru kapağı" yok);
+//  - ön yüz yalnızca oyun düzleminin (splitZ) ÖNÜNDEKİ payı, arka yüz ARKASINDAKİ payı çizer: arka pay derinlik
+//    testiyle karakterlerin arkasında kalır, karakterin üstüne yalnızca gerçekten önündeki ince sis biner;
+//  - kamera koninin içindeyken ya da ön yüz yakın düzlemde kırpılınca arka yüz tüm payı üstlenir (çapraz kara
+//    kama yok), merceğe çok yakın sis söner (kadraj sütlü beyaza boğulmaz).
 export function makeLightCone({ length = 8, angle = 0.35, color = 0xdfe8ff, intensity = 0.35, segments = 24 } = {}) {
-  const r = Math.tan(angle) * length * 1.35; // geometri biraz geniş: yoğunluk eksende toplanır, kenar sise karışarak söner
+  const r0 = 0.045, r = Math.tan(angle) * length * 1.35; // geometri biraz geniş: yoğunluk eksende toplanır, kenar sise karışarak söner
   // kesik koni: huzme noktadan değil fenerin camından (≈5 cm) başlar
-  const g = new THREE.CylinderGeometry(0.045, r, length, segments, 10, true);
+  const g = new THREE.CylinderGeometry(r0, r, length, segments, 1, true);
   g.translate(0, -length / 2, 0);
   g.rotateX(-Math.PI / 2); // uç orijinde, +z yönüne açılır → lookAt (+z hedefe bakar) ile yönlendirilir
   const m = new THREE.ShaderMaterial({
-    uniforms: { color: { value: new THREE.Color(color) }, intensity: { value: intensity }, len: { value: length }, time: shared.time, flicker: { value: 0 }, floorY: { value: -1e4 }, hitLen: { value: 1e4 } },
-    vertexShader: `varying vec3 vPos; varying vec3 vN; varying vec3 vView; varying vec3 vWorld;
-      void main(){ vPos = position; vec4 w = modelMatrix * vec4(position,1.0); vWorld = w.xyz;
-        vN = normalize(mat3(modelMatrix) * normal); vView = normalize(cameraPosition - w.xyz);
+    uniforms: {
+      color: { value: new THREE.Color(color) }, intensity: { value: intensity }, len: { value: length }, time: shared.time, flicker: { value: 0 },
+      floorY: { value: -1e4 }, hitLen: { value: 1e4 }, r0: { value: r0 }, slope: { value: (r - r0) / length },
+      splitZ: { value: 0.1 }, camNear: { value: 0.1 }, camFwd: { value: new THREE.Vector3(0, 0, -1) },
+    },
+    vertexShader: `varying vec3 vWorld; varying vec3 vApex; varying vec3 vAxis;
+      void main(){ vec4 w = modelMatrix * vec4(position,1.0); vWorld = w.xyz;
+        vApex = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz; vAxis = normalize(mat3(modelMatrix) * vec3(0.0, 0.0, 1.0));
         gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `uniform vec3 color; uniform float intensity, len, time, flicker, floorY, hitLen; varying vec3 vPos; varying vec3 vN; varying vec3 vView; varying vec3 vWorld;
+    fragmentShader: `uniform vec3 color; uniform float intensity, len, time, flicker, floorY, hitLen, r0, slope, splitZ, camNear; uniform vec3 camFwd;
+      varying vec3 vWorld; varying vec3 vApex; varying vec3 vAxis;
       ${NOISE_GLSL}
-      void main(){ float d = clamp(length(vPos) / len, 0.0, 1.0);
-        // havadaki toz/sis içinden geçen ışık: yoğunluk görüş ışınının huzme içinde kat ettiği yolla orantılı;
-        // kenarda (siluet) sıfıra iner, eksende en yoğun. "katı plastik tüp" görünümüne yol açan kenar parlatma yok.
-        float nv = abs(dot(normalize(vN), vView));
-        float chord = pow(nv, 2.4) * 1.7; // çan biçimli kesit: kenar yok, ışık ortadan dışa doğru sise karışır
-        float n = n3(vWorld * 1.1 + vec3(time * 0.22, time * 0.08, 0.0)) * 0.45 + 0.55;
+      void main(){
+        vec3 C = cameraPosition, V = vWorld - C; float tf = length(V); vec3 D = V / tf;
+        vec3 w0 = C - vApex; float z0 = dot(w0, vAxis), dz = dot(D, vAxis);
+        // sonsuz koni: |w|^2 - z^2 - (r0 + slope z)^2 = 0  →  a t^2 + 2 b t + c ; kökler toplamı -2b/a
+        float rz = r0 + slope * z0;
+        float a = 1.0 - dz * dz * (1.0 + slope * slope);
+        float b = dot(w0, D) - z0 * dz - rz * slope * dz;
+        float zf = clamp(z0 + tf * dz, 0.0, len), Rf = r0 + slope * zf;
+        float other = abs(a) > 0.02 ? -2.0 * b / a - tf : -1e9;
+        float tIn, tOut;
+        if (gl_FrontFacing) { tIn = tf; tOut = other > tf ? other : tf + 1.6 * Rf; }
+        else { tOut = tf; tIn = (other < tf && other > -1e8) ? other : tf - 1.6 * Rf; }
+        // eksen boyunca: lambanın camı ile ışığın bittiği yer (duvar) arasında
+        float zEnd = min(len, hitLen + 0.25);
+        if (abs(dz) > 1e-4) { float ta = (0.0 - z0) / dz, tb = (zEnd - z0) / dz; tIn = max(tIn, min(ta, tb)); tOut = min(tOut, max(ta, tb)); }
+        // yakın düzlem: ön yüz kırpıldıysa (ya da kamera koninin içindeyse) arka yüz tüm payı üstlenir
+        float tNear = camNear / max(0.05, dot(D, camFwd));
+        bool frontLost = tIn < tNear * 1.02;
+        tIn = max(tIn, tNear);
+        // oyun düzlemi: ön yüz önündeki, arka yüz arkasındaki payı çizer
+        float tPlane = D.z < -1e-3 ? (splitZ - C.z) / D.z : 1e9;
+        if (gl_FrontFacing) tOut = min(tOut, tPlane);
+        else if (!frontLost) tIn = max(tIn, tPlane);
+        if (tOut <= tIn) discard;
+        float dt = (tOut - tIn) / 5.0, sum = 0.0;
+        for (int i = 0; i < 5; i++) {
+          float t = tIn + (float(i) + 0.5) * dt;
+          vec3 P = C + D * t, q = P - vApex; float z = dot(q, vAxis);
+          float R = r0 + slope * max(z, 0.0), u = clamp(z / len, 0.0, 1.0);
+          float rq = length(q - vAxis * z) / R;
+          float bell = exp(-rq * rq * 3.2) * (1.0 - smoothstep(0.72, 1.0, rq));
+          // ışığın ekrandaki yoğunluğu genişlikten bağımsız; kaynaktan uzaklaştıkça zayıflar, uçta yumuşakça biter
+          float ax = 1.0 / (1.0 + 9.0 * u * u) * (1.0 - smoothstep(0.7, 1.0, u)) * (1.0 + 1.2 * exp(-z * 3.0));
+          ax *= 1.0 - smoothstep(hitLen - 0.15, hitLen + 0.2, z); // duvara çarptığı yerde biter
+          float ground = smoothstep(floorY - 0.04, floorY + 0.3, P.y); // zemine kadar iner, yerde yumuşakça biter
+          float lens = smoothstep(0.05, 1.1, t); // merceğe çok yakın sis görünmez
+          float fogz = exp(-max(0.0, -P.z) * 0.13); // sahnenin derinindeki huzme sise karışır
+          sum += bell * ax * ground * lens * fogz / max(R, 0.12);
+        }
+        vec3 Pm = C + D * (0.5 * (tIn + tOut));
+        float n = n3(Pm * 1.1 + vec3(time * 0.22, time * 0.08, 0.0)) * 0.45 + 0.55;
         float fl = 1.0 - flicker * (0.5 + 0.5 * sin(time * 37.0) * sin(time * 13.0));
-        float fall = 1.0 / (1.0 + 9.0 * d * d) * (1.0 - smoothstep(0.75, 1.0, d)); // ters-kare benzeri sönüm, uçta yumuşak bitiş
-        float a = chord * fall * n * intensity * fl * (gl_FrontFacing ? 0.6 : 0.4);
-        a *= smoothstep(0.0, 0.02, d);
-        a *= 1.0 + 1.2 * exp(-length(vPos) * 3.0); // cama yakın huzme daha yoğun: ışığın kaynağı belli olsun
-        a *= 1.0 - smoothstep(hitLen - 0.15, hitLen + 0.2, vPos.z); // duvara çarptığı yerde biter, duvarın ardına geçmez
-        a *= smoothstep(floorY - 0.02, floorY + 0.18, vWorld.y); // zemine kadar iner, yerde yumuşakça biter
-        a *= exp(-max(0.0, -vWorld.z) * 0.13); // sahnenin derinindeki huzme sise karışır (sis dışı yapışık görünmesin)
-        gl_FragColor = vec4(color * a, 1.0); }`,
+        // kamera huzmenin içinde/kenarındaysa sis kadrajı süt beyazına boğmasın: içerideyken belirgin biçimde söner
+        float qC = sqrt(max(dot(w0, w0) - z0 * z0, 0.0)) / (r0 + slope * clamp(z0, 0.0, len));
+        float inside = (1.0 - smoothstep(0.8, 1.4, qC)) * smoothstep(-0.3, 0.3, z0) * (1.0 - smoothstep(len - 0.3, len + 0.3, z0));
+        float A = sum * dt * 1.7 * n * intensity * fl * (1.0 - 0.7 * inside);
+        gl_FragColor = vec4(color * A, 1.0); }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
   });
   const mesh = new THREE.Mesh(g, m);
   mesh.renderOrder = 10;
   mesh.frustumCulled = false;
+  mesh.onBeforeRender = (r, s, cam) => { m.uniforms.camNear.value = cam.near ?? 0.1; cam.getWorldDirection(m.uniforms.camFwd.value); };
   return mesh;
 }
 
@@ -63,7 +109,7 @@ export function flashlightCookie() {
     const i = (y * S + x) * 4; d[i] = d[i + 1] = d[i + 2] = Math.round(v * 255); d[i + 3] = 255;
   }
   g.putImageData(img, 0, 0);
-  _cookie = new THREE.CanvasTexture(c); _cookie.colorSpace = THREE.SRGBColorSpace;
+  _cookie = markShared(new THREE.CanvasTexture(c)); _cookie.colorSpace = THREE.SRGBColorSpace;
   return _cookie;
   function smooth(a, b, x) { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
 }
@@ -77,7 +123,7 @@ export function softCookie() {
   const gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
   gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.45, '#d8d8d8'); gr.addColorStop(0.8, '#5a5a5a'); gr.addColorStop(1, '#000000');
   g.fillStyle = gr; g.fillRect(0, 0, S, S);
-  _soft = new THREE.CanvasTexture(c); _soft.colorSpace = THREE.SRGBColorSpace;
+  _soft = markShared(new THREE.CanvasTexture(c)); _soft.colorSpace = THREE.SRGBColorSpace;
   return _soft;
 }
 

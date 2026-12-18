@@ -2,6 +2,7 @@
 // Her set: renk (_d), normal (_n, OpenGL), ARM (_a: R=ortam gölgesi, G=pürüzlülük, B=metal).
 // Malzeme rengi, dokunun ortalama rengini seviyenin istediği renge çeker (doku kendi desenini korur).
 import * as THREE from 'three';
+import { markShared } from './textures.js';
 
 const BASE = './assets/tex/';
 // tile: dokunun bir tekrarının dünya ölçüsü (metre)
@@ -30,7 +31,7 @@ export async function loadPBR(kind) {
     const t = await L.loadAsync(BASE + kind + suf + '.jpg');
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = maxAniso;
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
-    return t;
+    return markShared(t); // bölümler arasında paylaşılır: World.dispose() serbest bırakmaz
   };
   const [d, n, a] = await Promise.all([ld('_d', true), ld('_n', false), ld('_a', false)]);
   TEX[kind] = { d, n, a };

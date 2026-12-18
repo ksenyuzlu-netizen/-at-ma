@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { makeTexture } from '../engine/textures.js';
 import { pbrTex, pbrTint } from '../engine/pbr.js';
 import { shared } from '../engine/fx.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from './kit.js';
 
 const STRIP = 1.25;
@@ -24,8 +25,9 @@ function noise2(seed = 1) {
 }
 
 export class Terrain {
-  constructor(w, { seed = 5, x0 = -20, x1 = 220 } = {}) {
-    this.w = w; this.segs = []; this.channels = []; this.x0 = x0; this.x1 = x1;
+  // rough: toprak setlerin (çevresinden belirgin yüksek bölgeler) şerit dışındaki üstü düz masa gibi kalmasın; tümsek, çukur
+  constructor(w, { seed = 5, x0 = -20, x1 = 220, rough = 0 } = {}) {
+    this.w = w; this.segs = []; this.channels = []; this.x0 = x0; this.x1 = x1; this.rough = rough;
     this.n = noise2(seed); this.n2 = noise2(seed + 17);
   }
   // Görünmez katı + arazi profiline katkı
@@ -42,8 +44,21 @@ export class Terrain {
     const raw = new Float32Array(N); for (let i = 0; i < N; i++) raw[i] = this.P(this.x0 + i * 0.5);
     const blur = (src, rad) => { const o = new Float32Array(N); for (let i = 0; i < N; i++) { let s = 0, c = 0; for (let k = -rad; k <= rad; k++) { const j = Math.max(0, Math.min(N - 1, i + k)); s += src[j]; c++; } o[i] = s / c; } return o; };
     this._blur = blur(blur(raw, 10), 10);
+    this._blurN = blur(blur(raw, 2), 2); // dar bulanık profil: ön yamaçta basamak kesiti kameraya doğru yumuşak bir şeve dönüşür
     const mn = new Float32Array(N); for (let i = 0; i < N; i++) { let m = 1e9; for (let k = -6; k <= 6; k++) { const j = Math.max(0, Math.min(N - 1, i + k)); m = Math.min(m, raw[j]); } mn[i] = m; }
     this._min = blur(mn, 3);
+    // geniş pencereli en düşük: bir noktanın çevresine (±8 m) göre ne kadar yüksek bir set üstünde olduğu
+    const mw = new Float32Array(N); for (let i = 0; i < N; i++) { let m = 1e9; for (let k = -16; k <= 16; k++) { const j = Math.max(0, Math.min(N - 1, i + k)); m = Math.min(m, raw[j]); } mw[i] = m; }
+    this._minW = blur(mw, 4);
+  }
+  // set üstü engebesi: şeridin hemen dışında başlar, uzakta söner; yalnızca çevresinden ~1 m'den yüksek setlerde
+  _bump(x, z, d, p) {
+    if (!this.rough) return 0;
+    const k = this.rough * smooth(0.9, 1.8, p - this._arr(this._minW, x));
+    if (k <= 0) return 0;
+    const n = this.n, n2 = this.n2;
+    const m = (n2(x * 0.42 + 9.7, z * 0.5 + 3.1) - 0.42) * 0.9 + (n(x * 1.1 + 4.2, z * 1.2) - 0.5) * 0.35 + Math.max(0, n(x * 0.3 + 1.7, z * 0.3) - 0.62) * 1.6;
+    return k * m * smooth(0.2, 1.8, d) * (1 - smooth(4.5, 9, d));
   }
   _arr(a, x) { const f = (x - this.x0) / 0.5, i = Math.max(0, Math.min(this._N - 2, Math.floor(f))), t = Math.max(0, Math.min(1, f - i)); return a[i] + (a[i + 1] - a[i]) * t; }
 
@@ -57,7 +72,7 @@ export class Terrain {
   }
   _h(x, z) {
     if (!this._blur) this._prep();
-    const p = this.P(x);
+    let p = this.P(x);
     if (Math.abs(z) <= STRIP) return p;
     const n = this.n, n2 = this.n2;
     if (z < 0) {
@@ -65,11 +80,17 @@ export class Terrain {
       const hills = (n(x * 0.045, z * 0.06) - 0.5) * 3.2 + (n2(x * 0.16, z * 0.16) - 0.5) * 0.7;
       const rise = Math.max(0, -z - 10) * 0.075;
       const amb = this._arr(this._blur, x) + hills * smooth(2, 16, d) + rise + (n2(x * 0.7, z * 0.7) - 0.5) * 0.12;
-      return p + (amb - p) * b;
+      return p + (amb - p) * b + this._bump(x, z, d, p);
     }
-    const d = z - STRIP, b = smooth(0, 2.2, d);
-    const front = Math.min(this._arr(this._min, x) * 0.5 + this._arr(this._blur, x) * 0.5, p + 0.35 * smooth(0, 3, d) + 9 * smooth(2.4, 3.4, d)) - d * 0.2 // basamak önünde dik duvar yerine yamaç (sert dikey ek yeri olmasın) + (n2(x * 0.5, z * 0.8) - 0.5) * 0.18;
-    return p + (front - p) * b;
+    const d = z - STRIP;
+    if (this.rough) { const t = smooth(0.3, 2.2, d) * this.rough; p = p + (this._arr(this._blurN, x) - p) * t; } // kutu gibi dik kesit yerine şev
+    // yüksek setlerin ön yüzü: sırt çizgisi x boyunca girintili çıkıntılı (çıkıntı/oyuk), yüzde erozyon olukları
+    const kb = this.rough ? this.rough * smooth(0.9, 1.8, p - this._arr(this._minW, x)) : 0;
+    const b = smooth(0, 2.2 * (1 + kb * (0.9 * this.n2(x * 0.33 + 21, 4.2) - 0.42)), d);
+    // basamak önünde dik duvar yerine yamaç (sert dikey ek yeri olmasın). (Gürültü terimi önceden yorumun içinde kalmıştı: ön yamaç dümdüzdü.)
+    const front = Math.min(this._arr(this._min, x) * 0.5 + this._arr(this._blur, x) * 0.5, p + 0.35 * smooth(0, 3, d) + 9 * smooth(2.4, 3.4, d)) - d * 0.2 + (n2(x * 0.5, z * 0.8) - 0.5) * 0.18;
+    const gully = kb ? (this.n(x * 1.7 + 5, z * 0.8 + 2) - 0.5) * 0.8 * kb * 4 * b * (1 - b) * Math.min(1, (p - front) / 2) : 0;
+    return p + (front - p) * b + this._bump(x, z, d, p) * 0.9 + gully;
   }
 
   // Basamak kenarlarına kaya: dik toprak yüzleri kutu gibi görünmesin (oyun şeridinin önü ve arkası)
@@ -86,6 +107,102 @@ export class Terrain {
         const h = Math.min(1.6, dh * (0.55 + r() * 0.45)) * k;
         this.w.prop('rock', x, this.heightAt(x, zz) - h * 0.18, zz, { height: h, rotY: r() * 6.28, dark: 0.75 + r() * 0.2 });
       }
+    }
+  }
+
+  // basamak kenarının şerit dışındaki girintisi (örgü ve kenar süsleri aynı çizgiyi izlesin)
+  _edgeOff(e, z) { const a = smooth(STRIP, STRIP + 0.9, Math.abs(z)); return ((this.n2(e * 3.1, z * 1.3) - 0.5) * 0.26 + (this.n(e * 1.7, z * 3.7) - 0.5) * 0.08) * a; }
+
+  // Yüksek toprak set kenarları (build'den sonra): üst kenarda sarkan çimli toprak dudağı, yüzden sarkan kökler,
+  // yüze gömülü kaya çıkıntıları. Düz tepeli masa / kesilmiş kutu silueti kırılır. Oyun şeridinde çocuğun tırmandığı
+  // bant (z ≈ -0.6..1.25) temiz kalır: dudak orada incelir, kök ve kaya oraya konmaz.
+  dressBanks({ minH = 1.0, seed = 41, skip } = {}) {
+    const r = rng(seed), edges = new Set(), w = this.w, n = this.n, n2 = this.n2;
+    for (const s of this.segs) for (const e of [s.x0, s.x1]) edges.add(+e.toFixed(2));
+    const lipG = [], rootG = [];
+    // dudak şeridi: örnekler boyunca (taban noktası, dışa yön, çıkıntı, kalınlık, sarkma) bir enine kesit süpürülür
+    const lip = (S) => {
+      const pos = [], col = [], idx = [], uvs = [];
+      for (const q of S) {
+        const { bx, by, bz, ox, oz, pr, th, sag, c } = q;
+        const P4 = [[-0.3, 0.015], [pr, -sag], [pr * 0.7, -sag - th], [-0.04, -sag - th * 1.6 - 0.05]];
+        for (const [o, dy] of P4) { const px = bx + ox * o, pz = bz + oz * o, py = by + dy; pos.push(px, py, pz); col.push(c * 0.9, c * 0.85, c * 0.75); uvs.push((px + pz) / 2.6, py / 2.6); }
+      }
+      if (S.length < 2) return;
+      const t = [S[1].bx - S[0].bx, S[1].bz - S[0].bz], up = S[0].ox * t[1] - S[0].oz * t[0]; // (dış × ilerleme).y
+      for (let i = 1; i < S.length; i++) { const o = (i - 1) * 4, q = i * 4;
+        for (let k = 0; k < 3; k++) { const A = o + k, B = o + k + 1, C = q + k, D = q + k + 1; if (up > 0) idx.push(A, C, B, B, C, D); else idx.push(A, B, C, B, D, C); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(idx); g.computeVertexNormals(); lipG.push(g); // uv: normal haritası türevleri için (sıfır uv → NaN, siyah blok)
+    };
+    // kök: (x,y,z)'den sarkan, dışa (ox,oz) hafif kıvrılan ince kök; yarısında yan filiz
+    const root = (x, y, z, ox, oz, L, i) => {
+      const bend = (r() - 0.3) * 0.25, pts = [];
+      for (let k = 0; k <= 5; k++) { const t = k / 5, o = Math.sin(t * 2.4) * 0.08 + bend * t * t, side = Math.sin(t * 5 + i) * 0.04; pts.push(new THREE.Vector3(x + ox * o + oz * side, y - L * t, z + oz * o + ox * side)); }
+      rootG.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 6, 0.012 + r() * 0.022, 4, false));
+      if (r() < 0.5) { const p0 = pts[2 + Math.floor(r() * 2)];
+        rootG.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([p0, p0.clone().add(new THREE.Vector3(ox * 0.06, -0.12, oz * 0.06)), p0.clone().add(new THREE.Vector3(ox * 0.04 + (r() - 0.5) * 0.2 * oz, -0.3, oz * 0.04 + (r() - 0.5) * 0.2 * ox))]), 4, 0.008, 3, false)); }
+    };
+    // ---- 1) basamak yüzleri (x = sabit kenar), z boyunca ----
+    const zones = [[-3.3, -0.7], [1.4, 3.3]], pickZ = () => { const [a, b] = r() < 0.55 ? zones[0] : zones[1]; return a + r() * (b - a); };
+    for (const e of edges) {
+      if (skip && skip(e)) continue;
+      const a = this.P(e - 0.06), b = this.P(e + 0.06), dh = Math.abs(a - b);
+      if (dh < minH || a < -7 || b < -7) continue;
+      const low = a < b ? -1 : 1; // alçak taraf yönü
+      const fx = z => e + this._edgeOff(e, z);
+      const topY = z => this.heightAt(e - low * 0.35, z), baseY = z => this.heightAt(e + low * 0.6, z);
+      const S = [];
+      for (let z = -3.6; z <= 3.61; z += 0.15) {
+        const on = smooth(0.35, 0.9, topY(z) - baseY(z));
+        const clean = 1 - smooth(-0.9, -0.6, z) * (1 - smooth(1.2, 1.5, z)); // çocuğun tırmandığı bantta ince
+        S.push({ bx: fx(z), by: topY(z), bz: z, ox: low, oz: 0,
+          pr: on * (0.07 + 0.26 * n2(e * 2.3 + 5, z * 1.7) + 0.08 * n(e * 5.1, z * 4.3)) * (0.25 + 0.75 * clean),
+          th: on * (0.1 + 0.3 * n(e * 1.9 + 2, z * 2.2)) * (0.4 + 0.6 * clean), sag: 0.05 + 0.06 * n2(e + 3, z * 3.1), c: 0.55 + 0.25 * n(e * 7 + z * 3, z * 5) });
+      }
+      lip(S);
+      for (let i = 0, nr = Math.round(5 + dh * 4); i < nr; i++) {
+        const z = pickZ(), ty = topY(z) - 0.08, hh = Math.max(0.3, ty - baseY(z) - 0.1);
+        root(fx(z) + low * (0.02 + r() * 0.06), ty, z, low, 0, Math.min(hh, 0.35 + r() * (0.25 + dh * 0.3)), i);
+      }
+      for (let i = 0, nk = Math.round(1 + dh * 1.3); i < nk; i++) { // yüze gömülü kaya çıkıntıları
+        const z = pickZ(), y0 = baseY(z), y1 = topY(z); if (y1 - y0 < 0.6) continue;
+        const h = 0.3 + r() * 0.35, y = y0 + 0.15 + r() * Math.max(0, y1 - y0 - h - 0.35);
+        w.prop('rock', fx(z) + low * (0.02 + r() * 0.08), y, z, { height: h, rotY: r() * 6.28, dark: 0.6 + r() * 0.2 });
+      }
+    }
+    // ---- 2) yüksek setlerin kameraya bakan üst kenarı (x boyunca): düz masa çizgisi yerine çimli toprak saçağı,
+    //         ön yamaçtan sarkan kökler ve sırtta yarı gömülü taşlar ----
+    const runs = []; let ra = null;
+    for (let x = this.x0; x <= this.x1 + 0.25; x += 0.25) {
+      const p = this.P(x), hi = x <= this.x1 && p > -7 && p - this._arr(this._minW, x) >= minH && !(skip && skip(x));
+      if (hi && ra === null) ra = x; else if (!hi && ra !== null) { if (x - ra > 2) runs.push([ra, x - 0.25]); ra = null; }
+    }
+    const z0 = STRIP + 0.02;
+    for (const [xa, xb] of runs) {
+      const S = [];
+      for (let x = xa + 0.06; x <= xb - 0.05; x += 0.15) {
+        const end = smooth(0, 0.6, Math.min(x - xa, xb - x)), y = this.heightAt(x, z0);
+        const drop = y - this.heightAt(x, z0 + 1.2); // ön yamaç ne kadar dik
+        const on = end * smooth(0.15, 0.6, drop);
+        S.push({ bx: x, by: y + on * Math.max(0, n(x * 1.7 + 3, 7.1) - 0.45) * 0.22, bz: z0, ox: 0, oz: 1,
+          pr: on * (0.1 + 0.32 * n2(x * 0.9 + 11, 2.3) + 0.1 * n(x * 3.7, 5.5)), th: on * (0.12 + 0.25 * n(x * 1.3 + 8, 1.9)),
+          sag: 0.03 + 0.08 * n2(x * 2.1, 9.4), c: 0.5 + 0.28 * n(x * 2.9, 3.3) });
+      }
+      lip(S);
+      for (let x = xa + 0.4; x < xb - 0.4; x += 0.35 + r() * 0.6) {
+        const y = this.heightAt(x, z0) - 0.06, drop = y - this.heightAt(x, z0 + 1.2); if (drop < 0.3) continue;
+        root(x + (r() - 0.5) * 0.1, y, z0 + 0.12 + r() * 0.2, 0, 1, Math.min(drop * 0.9, 0.3 + r() * 0.9), Math.floor(x * 7));
+      }
+      for (let x = xa + 0.8 + r(); x < xb - 0.6; x += 1.4 + r() * 2.2) { // sırtta ve ön yamaçta taşlar
+        const zz = z0 + 0.25 + r() * 1.3, h = 0.22 + r() * 0.4;
+        w.prop('rock', x, this.heightAt(x, zz) - h * 0.3, zz, { height: h, rotY: r() * 6.28, dark: 0.55 + r() * 0.25 });
+      }
+    }
+    if (lipG.length) { const m = new THREE.Mesh(mergeGeometries(lipG), this.mesh.material); m.receiveShadow = true; m.castShadow = true; w.scene.add(m); }
+    if (rootG.length) {
+      const m = new THREE.Mesh(mergeGeometries(rootG), new THREE.MeshStandardMaterial({ color: 0x3a2e23, roughness: 0.95 }));
+      m.receiveShadow = true; m.castShadow = false; w.scene.add(m);
     }
   }
 
@@ -114,7 +231,7 @@ export class Terrain {
     const put = (x, y, z) => {
       // basamak kenarı oyun şeridinin önünde/arkasında cetvel gibi düz bir dikey çizgi olmasın: kayalık girinti
       const e = edgeOf(x);
-      if (e !== null) { const a = smooth(STRIP, STRIP + 0.9, Math.abs(z)); x += ((this.n2(e * 3.1, z * 1.3) - 0.5) * 0.26 + (this.n(e * 1.7, z * 3.7) - 0.5) * 0.08) * a; }
+      if (e !== null) x += this._edgeOff(e, z);
       pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
       uv[k * 2] = (x + y * 0.5) / rep; uv[k * 2 + 1] = (z + y) / rep;
       k++;

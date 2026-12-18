@@ -412,13 +412,14 @@ export class Hound {
         const nx = this.x + Math.sign(dx) * sp * dt;
         const blockedByLight = !!w.litBy(nx + Math.sign(dx) * 0.5, this.y + 0.4, l => l.scareHound);
         let move = blockedByLight ? 0 : Math.sign(dx) * sp * dt;
-        // yakalama: burnu çocuğa değdiği mesafede durur ve atılır (gövdesi çocuğun içine girmez)
-        if (Math.abs(dx) < 0.92 && dy < 0.9 && dy > -0.6) { this.mode = 'done'; this.vx = 0; this.play('lunge'); w.audio.sfx('hound_bark', { x: this.x, y: this.y }); boy.kill('catch'); }
+        // yakalama: burnu çocuğa değdiği mesafede durur ve atılır (gövdesi çocuğun içine girmez). Yakalama mesafesi durma
+        // mesafesinden (0.95) büyük olmalı: yoksa kıpırdamadan duran çocuğun 0.94 m önünde durup sonsuza dek havlar
+        if (Math.abs(dx) < 0.96 && dy < 0.9 && dy > -0.6) { this.mode = 'done'; this.vx = 0; this.play('lunge'); w.audio.sfx('hound_bark', { x: this.x, y: this.y }); boy.kill('catch'); }
         else {
           if (Math.abs(dx) < 0.95) move = 0;
           const x0 = this.x;
           const rx = moveBody(this, move, 0, w.solids);
-          if (rx.hitX && this.onGround && rx.hitX.top - this.y < 1.15) { this.vy = 6.2; this.onGround = false; this._jumps = (this._jumps || 0) + 1; } // çukurdaki köpek 1.1 m'lik kenardan çıkabilsin
+          if (rx.hitX && this.onGround && rx.hitX.top - this.y < 1.15) { this.vy = this.jumpV ?? 6.2; this.onGround = false; this._jumps = (this._jumps || 0) + 1; } // çukurdaki köpek 1.1 m'lik kenardan çıkabilsin
           this.vy = Math.max(-15, this.vy - GRAV * dt);
           const ry = moveBody(this, 0, this.vy * dt, w.solids);
           if (ry.ground) { this.onGround = true; this.vy = 0; this._gnd = ry.ground; } else this.onGround = false;

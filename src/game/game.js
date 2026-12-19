@@ -109,6 +109,12 @@ export class Game {
       w.boy = w.add(new Boy(sp.x, sp.y, sp.facing ?? 1));
     }
     if (w.boy && L.scarf !== false && L.id !== 'prologue') w.boy.addScarf();
+    // doğma noktası zeminin üst yüzüne tam otursun: y kayan nokta farkıyla zeminin 1e-16 içinde kalırsa ilk karede
+    // (ör. ölümden sonra hemen zıplayınca) yatay çarpışma çocuğu kutunun kenarına itip zeminin altına atıyordu
+    if (w.boy) {
+      const b = w.boy, s = w.solids.find(s => s.enabled && !s.oneWay && b.x > s.x && b.x < s.right && Math.abs(s.top - b.y) < 0.03);
+      if (s) { b.y = s.top; b.onGround = true; b.vy = 0; }
+    }
     w.controlled = w.boy;
     this.cam.target = w.boy;
     this.cam.snap();
@@ -264,7 +270,8 @@ export class Game {
     this._syncAudioPause();
   }
 
-  _cancelDeath() { this._deathT = null; this._deathTok++; }
+  // ölüm yavaş çekimi de biter: Menü/Yeniden başlat solması 0.35x hızda ~3.5 sn sürmesin
+  _cancelDeath() { this._deathT = null; this._deathTok++; if (this._dying && this.world) this.world.timeScale = 1; }
   toMenu() { this.onMenu && this.onMenu(); }
 
   // Bir oyun adımı. Fizik kare hızından bağımsız olsun diye dt en çok 1/60 sn'lik alt adımlara bölünür

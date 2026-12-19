@@ -161,6 +161,7 @@ export const FOREST = {
 
     // ---------------- Projektörlü tarla ----------------
     const sl = f.sl = w.add(new Searchlight(181, 9.5, { a0: -2.86, a1: -1.78, period: 7.5, range: 34, angle: 0.085, z: -1.2, height: 2.6 }));
+    searchPool(w, sl, H);
     sl.t = sl.period / 2; // yüklenince ışık uzak uçta başlar: cp3 (x=145.5, menzil dışı) doğuş noktası ilk saniyelerde taranmaz
     w.deco(181, 3.7, -1.6, 1.2, 7.4, 1.2, { tex: 'metal', color: '#2c2f33' });
     for (const dx of [-1.4, 1.4]) w.deco(181 + dx * 0.5, 3.7, -1.6, 0.12, 7.6, 0.12, { tex: 'metal', color: '#1e2022', rotZ: dx * 0.08 });
@@ -403,6 +404,55 @@ function fgTreeFade(w, trees) {
   });
 }
 
+// Projektörün yere değdiği yerde yumuşak, eliptik aydınlık leke. Gerçek spot ışığı uzun otların uçlarını tek tek
+// parlatıyor, zemin ise karanlık kalıyordu (lekeli, okunmayan bir havuz). Bu leke huzmenin çarptığı noktayı izler,
+// arazinin eğimine oturur (9x9 ızgara), boyu huzmenin açısı ve çarpma mesafesiyle, parlaklığı ışığın o anki
+// şiddetiyle ölçeklenir. Huzme setlere/balyalara çarpıyor ya da yere ulaşmıyorsa söner. Yalnızca görsel: oynanış
+// (isLitBy) ışığın kendisine bakar.
+function searchPool(w, sl, H) {
+  const N = 8, cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  { const c = cv.getContext('2d'), g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,0.78)'); g.addColorStop(0.62, 'rgba(255,255,255,0.3)');
+    g.addColorStop(0.85, 'rgba(255,255,255,0.07)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 128, 128); }
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const geo = new THREE.PlaneGeometry(1, 1, N, N); geo.rotateX(-Math.PI / 2);
+  const local = geo.attributes.position.array.slice(); // birim kare (x, z ∈ [-0.5, 0.5])
+  const mat = new THREE.MeshBasicMaterial({ map: tex, color: 0xdfe7f5, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+  const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 3; m.visible = false; w.scene.add(m);
+  // huzmenin kesitinden 7 ışın: yere (arazinin üstüne) ulaşanlar lekenin yerini ve boyunu, oranları parlaklığını
+  // belirler. Sığ açılı huzme balyalara çarptığında leke balyanın önünde yere değen kısma kayar (arkasındaki gölgeye değil).
+  const RAYS = 7, st = { a: 0, x: 0, len: 2 };
+  w.updaters.push((dt) => {
+    const L = sl.light; if (!L) return;
+    const hz = L.z - 0.1, half = Math.min(1.2, L.angle * 1.25);
+    let n = 0, xmin = Infinity, xmax = -Infinity, dsum = 0;
+    if (L.on && L.level > 0.02) for (let i = 0; i < RAYS; i++) {
+      const d = L.dir + half * 0.8 * (i / (RAYS - 1) * 2 - 1), c = Math.cos(d), sn = Math.sin(d);
+      if (sn > -0.05) continue;
+      // gerçek spot ışığının erimi L.range * 1.4: huzmenin görünür konisi bitse de leke menzil sonrasına kadar sönerek sürer
+      const hd = w.rayHit(L.x, L.y, c, sn, L.range * 1.3);
+      if (hd >= L.range * 1.3 || !w._rayHitFloor) continue;
+      const hx = L.x + c * hd, hy = L.y + sn * hd;
+      if (Math.abs(hy - H(hx, hz)) > 0.45) continue; // balya/set üstü: zemin değil
+      const wgt = Math.min(1, (L.range * 1.3 - hd) / (L.range * 0.4));
+      n += wgt; xmin = Math.min(xmin, hx); xmax = Math.max(xmax, hx); dsum += hd * wgt;
+    }
+    const r = L.baseIntensity > 0 ? Math.max(0, L.intensity) / L.baseIntensity : 1;
+    const want = n > 0.01 ? Math.min(1, 0.35 + 0.65 * n / RAYS) * Math.min(1, n * 2) * Math.min(1.35, r) * L.level * (L._poolK ?? 1) : 0;
+    const k = Math.min(1, dt * 12);
+    st.a += (want - st.a) * Math.min(1, dt * (want > st.a ? 8 : 5));
+    if (n > 0.01) { const cx = (xmin + xmax) / 2, ln = xmax - xmin;
+      if (st.a < 0.02) { st.x = cx; st.len = ln; } else { st.x += (cx - st.x) * k; st.len += (ln - st.len) * k; } }
+    m.visible = st.a > 0.01; if (!m.visible) return;
+    const hd = n > 0.01 ? dsum / n : Math.hypot(st.x - L.x, L.y);
+    const wz = Math.max(1.6, 2 * hd * Math.tan(half) * 1.45), wx = Math.min(wz * 3.2, Math.max(wz, st.len * 1.35 + wz * 0.35));
+    const P = geo.attributes.position.array;
+    for (let i = 0; i < P.length; i += 3) { const x = st.x + local[i] * wx, z = hz + local[i + 2] * wz; P[i] = x; P[i + 1] = H(x, z) + 0.05; P[i + 2] = z; }
+    geo.attributes.position.needsUpdate = true;
+    mat.opacity = 0.36 * st.a;
+  });
+}
+
 // Yakalanmadan sonra çocuğun üstünde loş, soğuk ay ışığı: karanlıkta silueti okunur kalsın. Yalnızca görsel ('soft':
 // gölgeyi yakmaz, köpeği korkutmaz, avcı ışığı sayılmaz). Çocuğu yumuşakça izler.
 function moonOnBoy(w, fadeIn = 3) {
@@ -434,11 +484,30 @@ function culvert(w, game) {
         for (const c of covers) if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && y < c.y + 0.2) { const k = i * 6; L[k + 1] = L[k + 4] = -1e4; break; } }
     };
   }
+  // sürünen çocuğun arkasında (menfezin derinliğinde), tavanın hemen altında loş soğuk bir ışık: sırtının ve başının
+  // kenarı ince bir çizgiyle aydınlanır, arkasındaki su hafifçe açılır; çocuk karanlık yarıkta siluet olarak okunur.
+  // Kaynağı görünmez (parıltı/koni yok, sudaki yansıması sıkıştırılır), yalnızca içerideyken yanar ve onu izler.
+  const rim = w.light({ x: X0, y: 0.34, z: -0.7, point: true, kind: 'soft', color: 0x9db8dc, intensity: 0, range: 2.2, glow: false, volume: false, burnShadow: false, scareHound: false, harmBoy: false });
+  rim.on = false;
+  // çocuğun hemen arkasında, su yüzünün üstünde soluk, yumuşak kenarlı bir pus: uzak ağızdan sızan ışığın havada
+  // dağılması gibi. Çocuk önünde koyu bir siluet olarak okunur; su altındaki kısmı suyun derinliği tarafından örtülür.
+  const hz = document.createElement('canvas'); hz.width = hz.height = 64;
+  { const c = hz.getContext('2d'), g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,0.45)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 64, 64); }
+  const hzTex = new THREE.CanvasTexture(hz); hzTex.colorSpace = THREE.SRGBColorSpace;
+  const haze = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: hzTex, color: 0x5d7690, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  haze.scale.set(3.6, 1.0, 1); haze.position.set(X0, 0.02, -1.1); haze.renderOrder = 5; haze.visible = false; w.scene.add(haze);
   // içeride kamera alçalır ve yaklaşır (oynanış kamerası; sinematik geçersiz kılmayı ezmez)
   const cam = w.camera; let base = null, k = 0;
   w.updaters.push((dt, ww) => {
     const b = ww.boy; if (!b) return;
     const inside = b.x > X0 - 1.4 && b.x < X1 + 1.4 && b.y < 0.1;
+    const rk = Math.min(1, dt * 2), rIn = b.x > X0 - 0.6 && b.x < X1 + 0.6 && b.y < 0.1;
+    rim.intensity += ((rIn ? 1.4 : 0) - rim.intensity) * rk; rim.on = rim.intensity > 0.03;
+    rim.x += (Math.min(X1 - 0.3, Math.max(X0 + 0.3, b.x - 0.25 * (b.facing || 1))) - rim.x) * Math.min(1, dt * 4);
+    haze.material.opacity += ((rIn ? 0.26 : 0) - haze.material.opacity) * rk; haze.visible = haze.material.opacity > 0.005;
+    haze.position.x += (Math.min(X1 - 0.8, Math.max(X0 + 0.8, b.x)) - haze.position.x) * Math.min(1, dt * 4);
     if (!base && !inside) return;
     base ||= { d: cam.distTarget, h: cam.heightTarget, oy: cam.offset.y };
     k += ((inside ? 1 : 0) - k) * Math.min(1, dt * 1.8);

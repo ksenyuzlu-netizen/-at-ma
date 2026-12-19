@@ -273,7 +273,8 @@ export class World {
     const rain = o.rain ?? this.particles.some(p => p.type === 'rain');
     const sky = new THREE.Color(this.hemi.color).multiplyScalar(this.hemi.intensity * 0.16).lerp(this.scene.fog?.color ?? new THREE.Color(0x1a2028), 0.35);
     const glint = new THREE.Color(this.moon.color).multiplyScalar(Math.min(2.5, this.moon.intensity * 1.6));
-    const mat = new THREE.MeshStandardMaterial({ color: 0x1b2a35, roughness: 0.24, metalness: 0.1, transparent: true, opacity: 0.88 });
+    // pürüzlülük orta: yakın nokta ışıkları (menfez ağızları, fenerler) suda keskin, dikey uzamış parlak çizgiler bırakmasın
+    const mat = new THREE.MeshStandardMaterial({ color: 0x1b2a35, roughness: 0.5, metalness: 0.1, transparent: true, opacity: 0.88 });
     const U = { time: shared.time, wRain: { value: rain ? 1 : 0 }, wFar: { value: -depth }, wFade: { value: Math.min(6, depth * 0.35) }, wSky: { value: sky }, wGlint: { value: glint } };
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, U);
@@ -290,6 +291,13 @@ vec3 wRing(vec2 p, float cell, float rate, float seed) {
   vec2 ctr = (c + 0.25 + 0.5 * vec2(h, wH(c + seed + 7.3))) * cell; vec2 d = p - ctr; float r = length(d), R = ph * cell * 0.42;
   float band = on * exp(-pow((r - R) / (0.022 + 0.03 * ph), 2.0)) * (1.0 - ph) * (1.0 - ph);
   return vec3(d / max(r, 1e-3) * band, band); }`)
+        // ay pırıltısının "doğrudan ışık alıyor mu" ölçüsü yalnızca aydan (yönlü ışıklardan) gelsin: menfez altındaki loş
+        // nokta ışıkları suyu kıpır kıpır parlatmasın. Nokta/spot ışıklarının yansıması yumuşakça sıkıştırılır: suda koyu,
+        // hafif bir parıltı kalır, göz alan beyaz çizgiler kalmaz.
+        .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin
+          .replace('#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )', `vec3 wPreDirS = reflectedLight.directSpecular; reflectedLight.directSpecular = wPreDirS * 0.35 / (1.0 + wPreDirS * 6.0);
+vec3 wPreDir = reflectedLight.directDiffuse;
+#if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )`))
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           vec2 wp = vWp.xz; float wv = sin(wp.x * 3.1 + time * 1.3) * 0.5 + sin(wp.y * 2.3 - time * 0.9 + wp.x) * 0.5 + sin((wp.x + wp.y) * 7.0 + time * 2.7) * 0.25;
           float wz = cos(wp.y * 3.4 + time * 1.1) * 0.5 + cos(wp.x * 2.6 + time * 0.7 - wp.y) * 0.5;
@@ -310,8 +318,8 @@ vec3 wRing(vec2 p, float cell, float rate, float seed) {
             float gl = pow(max(dot(reflect(-Vw, Ng), normalize(vec3(0.15, 0.62, -0.77))), 0.0), 90.0);
             vec2 mp = vWp.xz * 0.45 + vec2(time * 0.04, 0.0); vec2 mi = floor(mp), mf = fract(mp); mf = mf * mf * (3.0 - 2.0 * mf);
             float wPat = mix(mix(wH(mi), wH(mi + vec2(1.0, 0.0)), mf.x), mix(wH(mi + vec2(0.0, 1.0)), wH(mi + vec2(1.0, 1.0)), mf.x), mf.y);
-            float lit = clamp(dot(reflectedLight.directDiffuse, vec3(0.333)) / max(dot(diffuseColor.rgb, vec3(0.333)), 1e-3) * 0.6, 0.0, 1.0);
-            outgoingLight += wGlint * (gl * smoothstep(0.45, 0.85, wPat) * lit * 0.9 + rg.z * 0.1 * fres);
+            float lit = clamp(dot(reflectedLight.directDiffuse - wPreDir, vec3(0.333)) / max(dot(diffuseColor.rgb, vec3(0.333)), 1e-3) * 0.6, 0.0, 1.0);
+            outgoingLight += wGlint * (gl * smoothstep(0.45, 0.85, wPat) * lit * 0.65 + rg.z * 0.1 * fres);
             diffuseColor.a = mix(diffuseColor.a, 1.0, fres * 0.5);
             diffuseColor.a *= smoothstep(wFar, wFar + wFade, vWp.z); // uzak kenar sise karışır (keskin çizgi yok)
           }

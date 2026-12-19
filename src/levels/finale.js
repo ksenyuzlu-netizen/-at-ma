@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Worker } from '../entities/creatures.js';
 import { Lever } from '../entities/objects.js';
 import { moveBody, overlap } from '../engine/physics.js';
+import { shared } from '../engine/fx.js';
 import { photo, wall, after, rng, MotherShade, Sister, WallShadow, makePuppet, room } from './kit.js';
 import { showTitle } from './prologue.js';
 
@@ -35,8 +36,8 @@ export const FINALE = {
     wall(w, 89);
     dressHall(w, R);
     // sol: emen ağız (beyaz boşluk)
-    const maw = new THREE.Mesh(new THREE.PlaneGeometry(10, 14), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, toneMapped: false }));
-    maw.position.set(-9, 6, -1); maw.rotation.y = 0.9; w.scene.add(maw); f.maw = maw;
+    // düz beyaz levha değil: kenarı olmayan, içe doğru akan sisli bir ışık boşluğu (katmanlı radyal parıltı + zemin havuzu)
+    f.maw = mawGlow(w);
     f.mawL = w.light({ x: -6, y: 3, z: 0.5, point: true, kind: 'soft', color: 0xe8f0ff, intensity: 25, range: 14, glowSize: 2.2, volume: false });
 
     // ---------------- A: emme dalgaları + siperler ----------------
@@ -141,6 +142,53 @@ const softTex = w => canvasTex(w, 'soft', [128, 128], (x, W) => {
 function halo(w, x, y, z, sx, sy, color, opacity, { additive = true, fog = false, order } = {}) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(sx, sy), new THREE.MeshBasicMaterial({ map: softTex(w), color, transparent: true, opacity, depthWrite: false, fog, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending }));
   m.position.set(x, y, z); if (order !== undefined) m.renderOrder = order; w.scene.add(m); return m;
+}
+// Emen ağız: sert kenarlı geometri yok. Dünya koordinatında eliptik, gauss benzeri düşüşlü parıltı katmanları;
+// içinde merkeze doğru akan sis girdapları, zemine yaklaşınca söner (zeminle kesişme çizgisi oluşmaz). Zeminde yumuşak ışık havuzu.
+const MAW_VS = `varying vec3 vW; varying vec2 vUv; void main(){ vUv = uv; vec4 p = modelMatrix * vec4(position, 1.0); vW = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`;
+const MAW_FS = `uniform vec3 color; uniform vec2 center, radius; uniform float time, gain, flow, floorFade, core, swirl, onFloor, wisp, fadeH;
+  varying vec3 vW; varying vec2 vUv;
+  float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float n2(vec2 x){ vec2 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
+    return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
+  void main(){
+    vec2 q = (mix(vW.xy, vW.xz, onFloor) - center) / radius; float d = length(q);
+    // girdap: açısal + logaritmik yarıçapta akan gürültü (dışarıdan içeri çekilir)
+    float a = atan(q.y, q.x), lr = log(max(d, 0.02));
+    vec2 sp = vec2(a * 2.2 + lr * 1.6 * swirl, lr * 2.4 + time * flow);
+    float n = n2(sp * 1.3) * 0.6 + n2(sp * 2.9 + 7.0) * 0.4;
+    float glow = exp(-d * d * 2.6) * core + exp(-d * 1.9) * (1.0 - wisp + wisp * 1.7 * n * n) * (1.0 - core * 0.5);
+    float edge = smoothstep(0.0, 0.18, vUv.x) * smoothstep(1.0, 0.82, vUv.x) * smoothstep(0.0, 0.18, vUv.y) * smoothstep(1.0, 0.82, vUv.y);
+    float fl = mix(1.0, smoothstep(-0.1, fadeH, vW.y), floorFade);
+    float al = clamp(glow * gain * edge * fl, 0.0, 1.0);
+    vec3 col = mix(color, vec3(1.0), clamp(exp(-d * d * 3.5) * 1.2, 0.0, 1.0));
+    gl_FragColor = vec4(col, al); }`;
+function glowLayer(g, x, y, z, sw, sh, u, o = {}) {
+  const m = new THREE.ShaderMaterial({ vertexShader: MAW_VS, fragmentShader: MAW_FS, transparent: true, depthWrite: false, fog: false,
+    blending: o.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    uniforms: { color: { value: new THREE.Color(u.color ?? 0xdfe8f4) }, center: { value: new THREE.Vector2(u.cx, u.cy) }, radius: { value: new THREE.Vector2(u.rx, u.ry) },
+      time: shared.time, gain: { value: u.gain }, flow: { value: u.flow ?? -0.35 }, floorFade: { value: u.floorFade ?? 1 }, core: { value: u.core ?? 1 }, swirl: { value: u.swirl ?? 1 },
+      onFloor: { value: o.floor ? 1 : 0 }, wisp: { value: u.wisp ?? 0.5 }, fadeH: { value: u.fadeH ?? 1.6 } } });
+  m.userData.gain0 = u.gain;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), m); mesh.position.set(x, y, z); mesh.renderOrder = o.order ?? 6;
+  if (o.floor) mesh.rotation.x = -Math.PI / 2;
+  g.add(mesh); (g.mats ||= []).push(m); return m;
+}
+function mawGlow(w) {
+  const g = new THREE.Group(); g.mats = [];
+  const layer = (...a) => glowLayer(g, ...a);
+  // derindeki boşluk: arka duvarı ve sütunları yutar
+  layer(-12, 7, -6.2, 30, 22, { cx: -12.5, cy: 4.2, rx: 8.5, ry: 8.0, gain: 1.15, core: 1.0, flow: -0.25, wisp: 0.35 });
+  // orta katman: oynanış düzleminin hemen arkasında akan sis
+  layer(-11, 6, -2.2, 24, 18, { cx: -11.5, cy: 3.4, rx: 6.0, ry: 5.6, gain: 0.75, core: 0.6, flow: -0.45, swirl: 1.4, wisp: 0.95, color: 0xd2dcea });
+  // ön perde: kenarları hafif, ışıklı toz (eklemeli)
+  layer(-12, 5, 1.6, 22, 16, { cx: -12.5, cy: 3.0, rx: 4.6, ry: 4.4, gain: 0.35, core: 0.4, flow: -0.6, swirl: 1.8, wisp: 1.0, color: 0xc6d2e4 }, { additive: true, order: 9 });
+  // zemin havuzu: ağzın ışığı zemine yayılır (dikey katmanlar zemine yaklaşırken söndüğü için birleşme yumuşak)
+  layer(-11, 0.03, 0, 30, 20, { cx: -11.5, cy: -0.5, rx: 7.5, ry: 5.0, gain: 0.85, core: 0.8, flow: -0.2, floorFade: 0, color: 0xd6e0ee }, { floor: true, order: 4 });
+  w.scene.add(g);
+  // emme nabzı: çekişte boşluk parlar ve genişler
+  w.updaters.push(() => { const k = Math.max(w.flags.pulse || 0, w.flags.demo || 0); for (const m of g.mats) m.uniforms.gain.value = m.userData.gain0 * (1 + 0.25 * k); });
+  return g;
 }
 const hazardTex = w => canvasTex(w, 'haz', [128, 16], (x, W, H) => {
   x.fillStyle = '#1a1a18'; x.fillRect(0, 0, W, H);
@@ -475,14 +523,25 @@ async function endingA(w, game) {
     c.audio.music?.('final', { gain: 0.6, fade: 2 });
     await c.wait(2.6);
     // anne serbest: yumuşakça saydamlaşıp ışığa karışır (atkı gövdeyle birlikte söner)
-    c.camTo({ x: 70.0, y: 1.6, dist: 6, height: 0.2, fov: 30, k: 2, cut: true });
+    // kadraj: anne sağ üçte birde, ışığa (sola) bakar; kule kadraj dışında (19.5:9'da bile). Arkasında kenarsız,
+    // radyal düşüşlü soğuk ışık (düz, sert kenarlı levha değil); yakın sis katmanı zeminle kesişip çizgi çizmesin diye inceltilir
+    c.camTo({ x: 68.5, y: 1.6, dist: 5.6, height: 0.2, fov: 30, k: 2, cut: true });
     M.face(-1); M.yawOffset = -0.6;
+    boy.holder.visible = false; // ışıkta diz çökmüş çocuk bu kesmede kadraj kenarında yarım kalmasın
+    const fogNear = w._fogFollow?.[0]?.material.uniforms?.opacity, fog0 = fogNear?.value;
+    if (fogNear) fogNear.value = 0.06;
+    const bd = new THREE.Group();
+    glowLayer(bd, 69, 4, -5.4, 36, 24, { cx: 69.5, cy: 2.3, rx: 5.2, ry: 3.8, gain: 0.75, core: 0.7, flow: -0.06, wisp: 0.3, fadeH: 0.4, color: 0xd8e2ee });
+    glowLayer(bd, 69, 0.03, -2.5, 28, 14, { cx: 69.6, cy: -3.8, rx: 5.5, ry: 3.6, gain: 0.55, core: 0.6, flow: -0.05, floorFade: 0, wisp: 0.2, color: 0xcdd8e6 }, { floor: true, order: 4 });
+    w.scene.add(bd);
+    for (const m of bd.mats) { m.uniforms.gain.value = m.userData.gain0 * 0.6; c.tween(m.uniforms.gain, 'value', m.userData.gain0, 4); }
     c.tween(M, 'fade', 1, 4.2);
     await c.wait(3.8);
     c.tween(c.post, 'flash', 1, 2.2);
     await c.wait(2.4);
     // ---- gri çocuk, kuyrukta (baba kuyrukta değil: o çekirdekte freni tutuyor) ----
     toSet(w, game, TOWN + 4, 0);
+    bd.visible = false; if (fogNear) fogNear.value = fog0; boy.holder.visible = true;
     if (f.townFather) { w.remove(f.townFather); f.townFather = null; }
     c.post.flash = 0; c.post.fade = 1; c.tween(c.post, 'fade', 0, 1.6);
     boy.setDrain(0.85); boy.face(1);
@@ -523,10 +582,9 @@ async function endingB(w, game) {
     const dark = new THREE.Color(0x2e3644);
     f.envI.p = c.post.exposure;
     c.tween(c.post, 'exposure', 0.95, 3.5); c.tween(w.fill, 'intensity', 1.0, 3);
-    f.maw.material.toneMapped = true;
     f.darkFn = (dt, ww) => {
       const k = Math.min(1, dt * 0.8); ww.scene.fog?.color.lerp(dark, k); if (ww.scene.background?.isColor) ww.scene.background.lerp(dark, k);
-      f.maw.material.color.lerp(dark, k);
+      for (const m of f.maw.mats) m.uniforms.color.value.lerp(dark, k);
       if (!f.fogMats) { f.fogMats = []; ww.scene.traverse(o => { const u = o.material?.uniforms; if (u?.color && u.speed && u.scale) f.fogMats.push(u.color.value); }); }
       for (const col of f.fogMats) col.lerp(dark, k);
     };

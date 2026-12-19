@@ -73,18 +73,17 @@ export const HEART = {
     // (arşivde y ≈ 4); projektör odasında perdenin üstünden geçmek için yükselir, kalbin kapısında duvara girip biter
     // (salonda huzmeleri kesen siyah bir çizgi kalmaz).
     railBuild(w);
-    const JH = 0.5;
-    f.railJar = w.add(new Jar(cp === 0 ? 4 : Math.min(RAIL_END - 1, HEART.checkpoints[cp].x + 5), railY(4) - 0.3 - JH, RAIL_Z, { ribbon: true, height: JH, glow: 0xffa040 }));
-    f.railJar.glowL.intensity = 2.5; f.railJar.glowL.range = 2.4;
+    // oyun mesafesinde cam kavanoz okunsun (sarkan lamba değil): iri gövde, parlak cam kenarları ve yansımaları, içte loş
+    // sıcak parıltının önünde kızın koyu silueti. İçteki ışık yalnız kapağı/makarayı ılıtır; dolapları aydınlatmaz.
+    const JH = 0.8;
+    f.railJar = w.add(new Jar(cp === 0 ? 4 : Math.min(RAIL_END - 1, HEART.checkpoints[cp].x + 5), railY(4) - 0.3 - JH, RAIL_Z, { ribbon: true, height: JH, glow: 0xffa040, inner: 0.5, rim: 0.9, shine: 0.55 }));
+    f.railJar.glowL.intensity = 0.5; f.railJar.glowL.range = 0.9;
     { // makara + askı çubuğu: kavanoz raya asılı okunsun
       const mm = new THREE.MeshStandardMaterial({ color: 0x3a3e42, roughness: 0.5, metalness: 0.8, emissive: 0x0c0d0e, emissiveIntensity: 1 });
       const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 6), mm); rod.position.y = JH + 0.15; f.railJar.group.add(rod);
       const trolley = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.07, 0.1), mm); trolley.position.y = JH + 0.33; f.railJar.group.add(trolley);
       for (const sx of [-0.07, 0.07]) { const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.12, 10), mm); wh.rotation.x = Math.PI / 2; wh.position.set(sx, JH + 0.37, 0); f.railJar.group.add(wh); }
     }
-    // raydaki kavanoz karanlıkta kaybolmasın: yumuşak turuncu hale (yolculuğun amacı hep görünür)
-    { const halo = w.light({ x: f.railJar.x, y: 3.6, z: RAIL_Z + 0.1, point: true, range: 0.1, kind: 'soft', color: 0xffa040, intensity: 0, volume: false, glowSize: 0.8, burnShadow: false, scareHound: false });
-      w.updaters.push(() => { const j = f.railJar; halo.x = j.x; halo.y = j.y + 0.25; halo.on = j.group.visible; }); }
     // kavanoz çocuğun ~4 m önünde kalır (telefon kadrajında hep görünür); çocuk ileri fırlarsa yetişir, kapıda duvara girer
     f.jarLead = 4; f.jarHold = cp === 0 && !game.replay;
     w.updaters.push((dt, ww) => {
@@ -173,7 +172,6 @@ export const HEART = {
     // kaide + yem kavanozu: içinde kız kardeşin mürekkep gölgesi (çözülünce parıltı söner: "boşmuş")
     w.deco(128, 0.45, -0.6, 1.0, 0.9, 1.0, { tex: 'concrete', color: '#5a6066' });
     f.bait = w.add(new Jar(128, 0.9, -0.6, { ribbon: true, height: 0.6, glow: 0xffa040 }));
-    for (const ch of f.bait.blob.children) ch.scale.multiplyScalar(1.25); // dar kavanozda gölge seçilsin
     f.bait.glowL.intensity = 1.6;
     // üstte görünür bir lamba kafası; huzme geniş ve yumuşak (havada sivri beyaz bir külah değil)
     f.baitHead = lampHead(w, 128, 5.3, -0.6, { top: 18, r: 0.3, len: 0.36, lit: 1 });

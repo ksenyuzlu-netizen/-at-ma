@@ -92,7 +92,7 @@ export const FACTORY = {
     w.prop('conveyor', 38, 0.0, -3.2, { height: 1.2 });
     w.prop('conveyor', 50, 0.0, -3.2, { height: 1.2 });
     f.belt = [];
-    for (let i = 0; i < 14; i++) f.belt.push(w.add(new Jar(18 + i * 2.6, 1.15, -3.2, { height: 0.42, light: false })));
+    for (let i = 0; i < 14; i++) f.belt.push(w.add(new Jar(18 + i * 2.6, 1.15, -3.2, { height: 0.42, light: false, shine: 0 })));
     w.updaters.push((dt) => { for (const j of f.belt) { j.x += dt * 0.9; if (j.x > 55) j.x -= 37; } });
     w.audio.loop('conveyor', { x: 36, y: 1 });
     for (const [x, a] of [[22, 'push'], [29, 'pull'], [48, 'push']]) { const wk = w.add(new Worker(x, 0, { facing: 1, idle: a })); wk.z = -2.0; }
@@ -154,8 +154,6 @@ export const FACTORY = {
     const JH = 0.62, JY = 4.22; // alt ucu podyumdaki bandın (üstü 4.0) üstünde kalır
     f.sisJar = w.add(new Jar(140, JY, -0.9, { ribbon: true, height: JH, glow: 0xffd8a8 }));
     f.sisJar.glowL.intensity = 1.8; f.sisJar.glowL.range = 0.8; // yalnız camın içini aydınlatır: figür siluet okunur
-    // içteki koyu figür camı biraz daha doldursun (dar kavanoz: R≈0.1 m, yüzü kameraya dönük kalır, camdan taşmaz)
-    for (const ch of f.sisJar.blob.children) ch.scale.multiplyScalar(1.12);
     // kavanoz podyumun üstünde havada durmasın: tavandaki raydan tel ile asılı, rayda kayar
     w.deco(148, 7.0, -0.9, 20, 0.08, 0.1, { tex: 'metal', color: '#232528', castShadow: false });
     { const wl = 7.0 - JY - JH, wire = new THREE.Mesh(new THREE.BoxGeometry(0.02, wl, 0.02), new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.8 }));

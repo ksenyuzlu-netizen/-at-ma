@@ -1,7 +1,7 @@
 // Etkileşimli nesneler: kutu, kol, kapı, basınç plakası, fotoğraf parçası, kavanoz.
 import * as THREE from 'three';
 import { Solid, moveBody, boxFree, overlap } from '../engine/physics.js';
-import { instance, Animator, hasModel } from '../engine/assets.js';
+import { instance } from '../engine/assets.js';
 import { makeInkMaterial } from '../engine/fx.js';
 import { pbrMaterial, worldUV, hasPBR } from '../engine/pbr.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -275,10 +275,12 @@ export class PhotoPiece {
 }
 
 // ---- Cam kavanoz (içinde gölge çırpınan) ----
-// Cam gibi okunsun: neredeyse saydam, ince kenar parıltıları, metal kapak; içinde iki büklüm oturan koyu bir mürekkep
-// figürü (camı elleriyle iten). Kurdeleli kavanozda boynunda kırmızı bir kurdele ve kâğıt etiket. Önceden içi turuncu
-// parlayan bir yumurta ve parlak bir silindirdi: fener gibi okunuyordu.
+// Cam gibi okunsun: neredeyse saydam gövde, kenarlarda (fresnel) ince parıltı, önde iki dikey cam yansıması, metal
+// kapak. İçteki ışık çevreye taşmaz: camın arka iç yüzünde loş, sıcak bir parıltı (iç zemin) yanar; koyu mürekkep figürü
+// onun önünde siluet olarak okunur (fener / sarkan lamba gibi değil). Kurdeleli kavanozda (kız kardeş) figür camı
+// elleriyle iten, iki yandan örgülü saçlı küçük bir kız; boynunda kırmızı kurdele ve kâğıt etiket.
 // glowing: false ise hiç ışık/parıltı yok. Mürekkep çözülünce (dissolve) ya da figür gizlenince parıltı da söner.
+// inner: iç parıltı gücü, rim: kenar parıltısı, shine: ön cam yansıması (uzak kadrajda camın şekli okunsun diye artırılır).
 function jarMats(w) {
   return w._jarMats ||= { // bölüm başına (World.dispose eski bölümün malzemelerini serbest bırakır)
     glass: new THREE.MeshStandardMaterial({ color: 0x5c6a76, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.2, depthWrite: false }), // koyu cam: içteki ışık camı fener gibi aydınlatmasın
@@ -289,13 +291,74 @@ function jarMats(w) {
       fragmentShader: 'uniform vec3 c; uniform float k; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 3.0); gl_FragColor = vec4(c * f * k, 1.0); }',
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     }),
+    // camın arka iç yüzündeki loş parıltı: ortada en parlak, kenarlara ve uçlara doğru söner (toplamalı, derinlik yazmaz)
+    inner: new THREE.ShaderMaterial({
+      uniforms: { c: { value: new THREE.Color(0xffa040) }, k: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 c; uniform float k; varying vec2 vUv; void main(){ float v = smoothstep(0.0, 0.3, vUv.y) * (1.0 - smoothstep(0.6, 1.0, vUv.y)); float h = sin(vUv.x * 3.14159); gl_FragColor = vec4(c * k * v * (0.35 + 0.65 * h * h), 1.0); }',
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    }),
+    // ön camdaki dikey yansıma şeridi: ortada dolgun, uçlara doğru incelip söner
+    shine: new THREE.ShaderMaterial({
+      uniforms: { k: { value: 0.35 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform float k; varying vec2 vUv; void main(){ float v = smoothstep(0.0, 0.25, vUv.y) * (1.0 - smoothstep(0.7, 1.0, vUv.y)); float h = 1.0 - abs(vUv.x * 2.0 - 1.0); gl_FragColor = vec4(vec3(0.85, 0.92, 1.0) * k * v * h, 1.0); }',
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    }),
     lid: new THREE.MeshStandardMaterial({ color: 0x4a4640, roughness: 0.45, metalness: 0.75, emissive: 0x15130f, emissiveIntensity: 1 }),
     ribbon: new THREE.MeshStandardMaterial({ color: 0xb0281f, roughness: 0.7, emissive: 0x3c0705, emissiveIntensity: 1 }),
     label: new THREE.MeshStandardMaterial({ color: 0xe2d6b8, roughness: 0.9, emissive: 0x2c261a, emissiveIntensity: 1, side: THREE.DoubleSide }),
   };
 }
+// kavanozdaki kız kardeşin gölgesi: kameraya dönük ayakta duran küçük bir kız. Önden siluet okunsun diye: iri baş, iki
+// yana çıkan örgülü saç (kuyruklar), saç tokası, omuzdan genişleyen elbise, ince bacaklar; avuçları ön cama bastırılmış
+// (dirsekler aşağıda, eller omuz hizasında). Ölçüler cam yarıçapı R'ye göre: dar kavanoza sığar, camdan taşmaz.
+function girlShadow(ink, H, R) {
+  const g = new THREE.Group(), u = R; // u: ölçü birimi (dar kavanoz: H ≈ 6R)
+  const geo = new THREE.IcosahedronGeometry(1, 3), cyl = new THREE.CylinderGeometry(1, 1, 1, 10);
+  const ball = (x, y, z, r, sx = 1, sy = 1, sz = 1, par = g) => { const m = new THREE.Mesh(geo, ink); m.position.set(x, y, z); m.scale.set(r * sx, r * sy, r * sz); par.add(m); return m; };
+  const limb = (a, b, r, par = g) => { // a→b arası silindir (kol/bacak)
+    const m = new THREE.Mesh(cyl, ink), d = new THREE.Vector3().subVectors(b, a), L = d.length();
+    m.position.copy(a).addScaledVector(d, 0.5); m.scale.set(r, L, r); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); par.add(m); return m;
+  };
+  const top = Math.min(H * 0.67, u * 4.0); // başın tepesi kurdelenin ve etiketin altında kalır
+  const hr = u * 0.41, yh = top - hr, yS = yh - hr * 1.3; // baş yarıçapı, baş merkezi, omuz hizası
+  ball(0, yh, 0, hr, 1, 1.04, 0.95);                                   // baş
+  ball(0, yh + hr * 0.08, -hr * 0.1, hr * 1.07, 1.02, 1, 0.95);        // saç (başın üstünü ve arkasını örter)
+  for (const sd of [-1, 1]) {                                          // iki yana yukarı çıkıp aşağı kıvrılan örgüler (kuyruklar)
+    ball(sd * hr * 0.95, yh + hr * 0.45, -hr * 0.1, hr * 0.27);
+    ball(sd * hr * 1.28, yh + hr * 0.55, -hr * 0.1, hr * 0.26, 1.1, 0.95, 0.9);
+    ball(sd * hr * 1.55, yh + hr * 0.38, -hr * 0.1, hr * 0.22, 1, 1.1, 0.9);
+    ball(sd * hr * 1.66, yh + hr * 0.08, -hr * 0.1, hr * 0.16, 0.9, 1.3, 0.9);
+  }
+  ball(hr * 0.45, yh + hr * 0.92, 0, hr * 0.2, 1.5, 0.8, 0.6);          // saç tokası (fiyonk)
+  limb(new THREE.Vector3(0, yS - hr * 0.1, 0), new THREE.Vector3(0, yh - hr * 0.7, 0), hr * 0.26); // boyun
+  // elbise: omuzdan eteğe genişleyen koni + kabarık kollar
+  const dressTop = yS + hr * 0.1, dressBot = u * 1.55;
+  const dress = new THREE.Mesh(new THREE.CylinderGeometry(hr * 0.62, u * 0.74, dressTop - dressBot, 14), ink); dress.position.y = (dressTop + dressBot) / 2; dress.scale.z = 0.7; g.add(dress);
+  ball(0, dressBot + hr * 0.05, 0, u * 0.74, 1, 0.12, 0.7);              // etek ucu yuvarlak
+  const hands = [];
+  for (const sd of [-1, 1]) {
+    ball(sd * hr * 0.7, yS, 0, hr * 0.33, 1, 0.9, 0.9);                  // kabarık kol
+    limb(new THREE.Vector3(sd * u * 0.22, u * 0.42, 0), new THREE.Vector3(sd * u * 0.2, dressBot + hr * 0.2, 0), u * 0.085); // bacak
+    ball(sd * u * 0.26, u * 0.45, u * 0.06, u * 0.13, 1.25, 0.7, 1.4);   // ayakkabı
+    // kol: omuzdan aşağı-dışa dirseğe, oradan yukarı ön cama; avuç camda düz (parmaklar açık)
+    const sh = new THREE.Vector3(sd * hr * 0.78, yS - hr * 0.1, 0), el = new THREE.Vector3(sd * u * 0.66, yS - hr * 1.5, u * 0.3);
+    const hand = new THREE.Group(); hand.position.set(sd * u * 0.64, yS - hr * 0.45, u * 0.74); g.add(hand);
+    limb(sh, el, u * 0.075); limb(el, hand.position.clone().add(new THREE.Vector3(0, -hr * 0.2, -u * 0.05)), u * 0.07);
+    ball(0, 0, 0, hr * 0.3, 0.95, 1.05, 0.35, hand);                      // avuç
+    for (let i = 0; i < 4; i++) { const a = sd * (-0.5 + i * 0.32); const f = ball(Math.sin(a) * hr * 0.34, Math.cos(a) * hr * 0.36, 0, hr * 0.085, 1, 2.0, 0.7, hand); f.rotation.z = -a; } // parmaklar
+    ball(-sd * hr * 0.3, -hr * 0.12, 0, hr * 0.09, 1, 1.8, 0.7, hand).rotation.z = sd * 1.0; // başparmak
+    hands.push(hand);
+  }
+  g.userData.hands = hands;
+  return g;
+}
 export class Jar {
-  constructor(x, y, z = 0, { ribbon = false, height = 0.55, glow = 0x4a7cff, light = true, glowing = true } = {}) { this.x = x; this.y = y; this.z = z; this.ribbon = ribbon; this.height = height; this.glowColor = glow; this.glowing = glowing; this.useLight = light && glowing; }
+  constructor(x, y, z = 0, { ribbon = false, height = 0.55, glow = 0x4a7cff, light = true, glowing = true, inner = 0.4, rim = 0.32, shine = 0.3 } = {}) {
+    this.x = x; this.y = y; this.z = z; this.ribbon = ribbon; this.height = height; this.glowColor = glow; this.glowing = glowing; this.useLight = light && glowing;
+    this.inner = glowing ? inner : 0; this.rimK = rim; this.shineK = shine;
+  }
   init(w) {
     const H = this.height, M = jarMats(w);
     this.group = new THREE.Group();
@@ -305,21 +368,34 @@ export class Jar {
     const sz = shell.userData.size || new THREE.Vector3(H * 0.5, H, H * 0.5);
     const R = Math.min(sz.x, sz.z) / 2; this.R = R;
     // cam kenar parıltısı (fresnel) + metal kapak
+    const rimM = M.rim.clone(); rimM.uniforms.k.value = this.rimK; this.rimMat = rimM;
     const rims = []; shell.traverse(o => { if (o.isMesh) rims.push(o); });
-    for (const o of rims) { const m = new THREE.Mesh(o.geometry, M.rim); m.renderOrder = 7; o.add(m); }
+    for (const o of rims) { const m = new THREE.Mesh(o.geometry, rimM); m.renderOrder = 7; o.add(m); }
     const lid = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.78, R * 0.8, H * 0.07, 18), M.lid); lid.position.y = H * 0.965; this.group.add(lid);
-    // içteki mürekkep figürü: çömelmiş gövde, eğik baş, dizler; camı iten iki el
-    const ink = makeInkMaterial({ opacity: 0.96, wobble: 0.03, glow: this.glowColor, glowAmt: this.glowing ? 0.02 : 0 });
+    // camın arka iç yüzünde loş parıltı (figür önünde siluet okunur; çevreyi aydınlatmaz)
+    if (this.inner > 0) {
+      const im = M.inner.clone(); im.uniforms.c.value = new THREE.Color(this.glowColor); this.innerMat = im;
+      const back = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.88, R * 0.88, H * 0.86, 20, 1, true, Math.PI / 2, Math.PI), im);
+      back.position.y = H * 0.46; back.renderOrder = 5; this.group.add(back);
+    }
+    // ön camda iki dikey yansıma şeridi (camın yüzeyi okunsun)
+    if (this.shineK > 0) {
+      const sm = M.shine.clone(); sm.uniforms.k.value = this.shineK; this.shineMat = sm;
+      for (const [ax, wd, hh] of [[-0.55, 0.16, 0.7], [0.62, 0.08, 0.45]]) {
+        const st = new THREE.Mesh(new THREE.PlaneGeometry(R * wd * 2, H * hh), sm);
+        st.position.set(R * ax, H * (ax < 0 ? 0.47 : 0.55), Math.sqrt(1 - ax * ax) * R * 1.01); st.rotation.y = Math.asin(ax); st.renderOrder = 8; this.group.add(st);
+      }
+    }
+    // içteki mürekkep figürü
+    const ink = makeInkMaterial({ opacity: 0.97, wobble: this.ribbon ? 0.006 : 0.03, glow: this.glowColor, glowAmt: this.glowing ? 0.02 : 0 });
     this.inkMat = ink; this._glowAmt = this.glowing ? 0.02 : 0;
     const fig = new THREE.Group(), r = R * 0.8;
     const part = (rad, x, y, z, sx, sy, sz2, par = fig) => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(rad, 2), ink); m.position.set(x, y, z); m.scale.set(sx, sy, sz2); par.add(m); return m; };
-    if (this.ribbon && hasModel('sister')) {
-      // kurdeleli kavanozda kız kardeşin gölgesi: dizlerini kucaklamış oturan küçük bir siluet
-      const sis = instance('sister', { height: H * 0.66 }); // oturunca boyu yarıya iner; yüzü kameraya: dar kavanoza sığar
-      sis.traverse(o => { if (o.isMesh) { o.material = ink; o.castShadow = false; } });
-      sis.position.set(0, H * 0.04, -R * 0.15); sis.rotation.y = 0.2;
-      fig.add(sis); this.figAnim = new Animator(sis, 'sister'); this.figAnim.play('sit', { fade: 0 }); this.sisFig = true;
+    if (this.ribbon) {
+      // kurdeleli kavanozda kız kardeşin gölgesi: avuçlarını cama dayamış küçük bir kız
+      const girl = girlShadow(ink, H, R); fig.add(girl); this.hands = girl.userData.hands; this.sisFig = true;
     } else {
+      // iki büklüm oturan gövde, eğik baş, dizler; camı iten iki el
       part(r * 0.8, -r * 0.05, H * 0.3, -r * 0.05, 1, 1.55, 0.9);          // sırt / gövde
       part(r * 0.55, r * 0.15, H * 0.56, r * 0.08, 1, 1.0, 1);              // öne eğik baş
       part(r * 0.5, r * 0.3, H * 0.16, r * 0.25, 1.1, 0.95, 0.9);          // dizler
@@ -339,8 +415,8 @@ export class Jar {
         tail.position.set(sd * H * 0.03, -H * 0.07, R * 0.92); tail.rotation.z = sd * 0.28; rb.add(tail);
       }
       const knot = new THREE.Mesh(new THREE.SphereGeometry(H * 0.022, 8, 6), M.ribbon); knot.position.set(0, 0, R * 0.92); rb.add(knot);
-      const tag = new THREE.Mesh(new THREE.PlaneGeometry(H * 0.13, H * 0.085), M.label); tag.position.set(H * 0.07, -H * 0.17, R * 0.95); tag.rotation.z = -0.18; rb.add(tag);
-      const str = new THREE.Mesh(new THREE.BoxGeometry(H * 0.004, H * 0.09, H * 0.004), M.lid); str.position.set(H * 0.045, -H * 0.09, R * 0.94); str.rotation.z = 0.35; rb.add(str);
+      const tag = new THREE.Mesh(new THREE.PlaneGeometry(H * 0.13, H * 0.085), M.label); tag.position.set(R * 0.55, -H * 0.12, R * 0.95); tag.rotation.z = -0.18; rb.add(tag); // yanda: içteki kızın başını örtmez
+      const str = new THREE.Mesh(new THREE.BoxGeometry(H * 0.004, H * 0.09, H * 0.004), M.lid); str.position.set(R * 0.3, -H * 0.06, R * 0.94); str.rotation.z = 0.6; rb.add(str);
       this.ribbonMesh = rb; this.group.add(rb);
     }
     if (this.useLight) this.glowL = w.light({ x: this.x, y: this.y + this.height * 0.5, z: this.z, point: true, kind: 'soft', color: this.glowColor, intensity: 0.6, range: 1.2, glow: false, volume: false, burnShadow: false, scareHound: false }); // ışık kavanozun İÇİNDE: ön camı fener gibi aydınlatmaz, çevreye taşar
@@ -351,15 +427,17 @@ export class Jar {
   get alive() { return this.blob.visible ? 1 - Math.min(1, this.inkMat.userData.u.dissolve.value) : 0; }
   update(dt, w) {
     const t = w.time + this.x * 3, H = this.height;
-    this.figAnim?.update(dt);
-    this.blob.rotation.y = Math.sin(t * 1.3) * 0.18;
-    this.blob.position.x = Math.sin(t * 2.1) * this.R * 0.05;
-    this.blob.scale.y = 1 + Math.sin(t * 2.6) * 0.03; // nefes gibi
+    const sway = this.sisFig ? 0.3 : 1; // kız: avuçları camda kalır, yalnız hafifçe kıpırdar
+    this.blob.rotation.y = Math.sin(t * 1.3) * 0.18 * sway;
+    this.blob.position.x = Math.sin(t * 2.1) * this.R * 0.05 * sway;
+    this.blob.scale.y = 1 + Math.sin(t * 2.6) * 0.03 * sway; // nefes gibi
+    if (this.hands) this.hands.forEach((h, i) => { h.userData.z0 ??= h.position.z; h.position.z = h.userData.z0 - Math.max(0, Math.sin(t * 3.1 + i * 1.7)) * this.R * 0.07; }); // avuçlar cama vurur
     this.blob2.position.z = Math.max(0, Math.sin(t * 3.1)) * -this.R * 0.06; // eller cama vurur
     this.blob2.position.y = Math.sin(t * 1.7) * H * 0.01;
     this.group.position.set(this.x, this.y, this.z);
     const k = this.alive;
     this.inkMat.userData.u.glowAmt.value = this._glowAmt * k;
+    if (this.innerMat) { this._kI = this._kI === undefined ? k : this._kI + (k - this._kI) * Math.min(1, dt * 3); this.innerMat.uniforms.k.value = this.inner * this._kI; }
     if (this.glowL) {
       this._glowI ??= this.glowL.intensity; // bölüm kendi şiddetini vermiş olabilir (ilk karede yakalanır)
       if (this._kPrev !== undefined && Math.abs(this.glowL.intensity - this._glowI * this._kPrev) > 1e-3) this._glowI = this.glowL.intensity; // sonradan elle değişirse yeni taban

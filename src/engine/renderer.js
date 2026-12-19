@@ -36,7 +36,10 @@ void main(){
   float r2 = dot(cc, cc);
   vec3 col;
   if (ca > 0.001) {
-    vec2 off = cc * ca * 0.02;
+    // kenarlara doğru artan (r²) ve tavanlı kayma: kadraj ortasındaki parlak kenarlar (fenerler, cam) gökkuşağı
+    // saçağına boğulmaz; şok anlarında etki kadraj kenarlarında hissedilir. En fazla ~0.006 UV (telefonda ~5 px).
+    vec2 off = cc * min(ca, 1.5) * 0.012 * clamp(r2 * 4.0, 0.0, 1.0);
+    off = off * min(1.0, 0.006 / max(length(off), 1e-5));
     col = vec3(texture2D(tScene, uv + off).r, texture2D(tScene, uv).g, texture2D(tScene, uv - off).b);
   } else col = texture2D(tScene, uv).rgb;
   if (useBloom > 0.5) col += texture2D(tBloom, uv).rgb * bloom;

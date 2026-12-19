@@ -128,7 +128,8 @@ export const PROLOGUE = {
     w.updaters.push((dt, ww) => {
       const t = ww.time;
       if (bird.visible) {
-        bird.userData.wing.rotation.x = 0; bird.userData.wing.scale.y = 0.6 + 0.4 * Math.sin(t * (f.puppet ? 9 : 5));
+        const flap = 0.28 * Math.sin(t * (f.puppet ? 9 : 5)) - 0.04; // eller bilekten çırpar: kanatlar yukarı V'den aşağı sarkığa
+        bird.userData.wings[0].rotation.z = -flap; bird.userData.wings[1].rotation.z = flap;
         bird.position.y = 2.05 + Math.sin(t * 1.3) * 0.08; bird.position.x = -0.55 + Math.sin(t * 0.6) * 0.25 + (f.puppet ? Math.sin(t * 1.7) * 0.25 : 0);
         bird.rotation.z = Math.sin(t * 1.1) * 0.12;
       }
@@ -226,34 +227,60 @@ function moonVolume(w, x, y, ww, hh) {
   return mesh;
 }
 
-// Askıdaki atkı: kancanın üstünden katlanan örgü kumaş, iki ucu farklı boyda sarkar, uçlarda püskül
+// Askıdaki atkı: tek parça örgü kumaş şerit. Kancanın üstünden yuvarlak bir kıvrımla katlanır (orada büzülüp daralır,
+// kat kat pili olur), iki ucu farklı boyda ve hafif V açarak ayrı ayrı sarkar; uçlarda koyu örgü bantları ve püsküller.
+// Önceden iki düz şerit üst üste biniyor, önden tek turuncu tahta/etiket gibi okunuyordu.
 function hangingScarf(w) {
-  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 256; const c = cv.getContext('2d');
-  c.fillStyle = '#b8681c'; c.fillRect(0, 0, 64, 256);
-  for (let x = 0; x < 64; x += 4) { c.fillStyle = 'rgba(60,24,4,0.35)'; c.fillRect(x, 0, 1, 256); c.fillStyle = 'rgba(255,200,120,0.12)'; c.fillRect(x + 2, 0, 1, 256); } // örgü fitilleri
-  for (let y = 0; y < 256; y += 3) { c.fillStyle = 'rgba(40,14,2,0.10)'; c.fillRect(0, y, 64, 1); }
-  for (const y0 of [214, 228]) { c.fillStyle = '#7a3d12'; c.fillRect(0, y0, 64, 7); } // uçlara yakın iki koyu şerit
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 512; const c = cv.getContext('2d');
+  c.fillStyle = '#bc5c14'; c.fillRect(0, 0, 64, 512);
+  // örgü: dikey fitiller (ilmek sütunları) + her sırada küçük V ilmekler; aydınlık/gölge ile kabarık okunur
+  for (let x = 0; x < 64; x += 8) {
+    c.fillStyle = 'rgba(70,24,4,0.55)'; c.fillRect(x, 0, 2, 512);
+    c.fillStyle = 'rgba(255,190,110,0.16)'; c.fillRect(x + 3, 0, 3, 512);
+  }
+  for (let y = 0; y < 512; y += 6) for (let x = 0; x < 64; x += 8) {
+    c.strokeStyle = 'rgba(60,20,2,0.32)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x + 1, y); c.lineTo(x + 4, y + 4); c.lineTo(x + 7, y); c.stroke();
+  }
+  // uçlara yakın koyu örgü bantları (iki uçta da)
+  for (const y0 of [22, 38, 452, 468]) { c.fillStyle = 'rgba(92,30,8,0.85)'; c.fillRect(0, y0, 64, 9); }
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.97, side: THREE.DoubleSide, emissive: 0x3a1400, emissiveIntensity: 0.12 });
+  const mat = new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.95, side: THREE.DoubleSide, sheen: 0.8, sheenColor: new THREE.Color(0xd8762a), sheenRoughness: 0.6,
+    emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.06 });
   const g = new THREE.Group();
-  // bir uç: üstte kancanın üstünden kıvrılır (s<0.07), sonra kıvrımlarla sarkar
-  const tail = (len, zf, dx, ph) => {
-    const NS = 26, NW = 4, W = 0.15, pos = [], uv = [], idx = [];
-    for (let j = 0; j <= NS; j++) {
-      const s = j / NS * len, top = Math.max(0, 1 - s / 0.08);
-      const yy = -s + top * top * 0.03, zz = zf * (1 - top * 0.85) + Math.sin(s * 9 + ph) * 0.014, sway = Math.sin(s * 3.1 + ph) * 0.03 * (s / len) - dx * top * 0.8;
-      const wd = W * (1 - 0.12 * top) * (0.96 + 0.04 * Math.sin(s * 13 + ph));
-      for (let i = 0; i <= NW; i++) { const u = i / NW; pos.push(dx + sway + (u - 0.5) * wd, yy, zz + Math.sin(u * Math.PI * 2 + s * 4 + ph) * 0.012 * (0.3 + s) + Math.sin(u * Math.PI) * 0.01); uv.push(u, 1 - s / 0.95); }
+  // merkez çizgisi (yerel: kanca tepesi orijin, z duvardan dışarı): öndeki uç alttan kancaya çıkar, kancanın üstünden
+  // y-z düzleminde kıvrılır, arkadaki uç duvara yakın iner. s: yol boyu (m)
+  const LF = 0.8, LB = 0.6, R = 0.04;
+  const path = [];
+  const push = (x, y, z, s) => path.push({ x, y, z, s });
+  const NT = 30, NA = 10;
+  for (let j = 0; j <= NT; j++) { const q = 1 - j / NT, d = q * LF; push(-0.075 * q * q + Math.sin(d * 4.2 + 0.4) * 0.012 * q, -R * 0.4 - d, R + 0.012 * q + Math.sin(d * 7 + 1) * 0.01 * q, 0); }
+  for (let j = 1; j < NA; j++) { const a = j / NA * Math.PI; push(0, -R * 0.4 + Math.sin(a) * R * 1.05, Math.cos(a) * R, 0); }
+  for (let j = 0; j <= NT * 0.8; j++) { const q = j / (NT * 0.8), d = q * LB; push(0.1 * q * q + Math.sin(d * 5 + 2) * 0.01 * q, -R * 0.4 - d, -R - 0.004 * q, 0); }
+  for (let j = 1; j < path.length; j++) { const A = path[j - 1], B = path[j]; B.s = A.s + Math.hypot(B.x - A.x, B.y - A.y, B.z - A.z); }
+  const L = path[path.length - 1].s, sFold0 = LF, sFold1 = L - LB;
+  const NW = 8, pos = [], uv = [], idx = [];
+  path.forEach((P, j) => {
+    // kıvrımdan uzaklık: kancada büzülür (0.07 m), aşağı indikçe açılır (0.15 m)
+    const dF = P.s < sFold0 ? sFold0 - P.s : P.s > sFold1 ? P.s - sFold1 : 0, open = Math.min(1, dF / 0.22);
+    const W = 0.065 + 0.085 * (open * (2 - open)), pleat = 0.018 * (1 - open) + 0.006;
+    const twist = (P.s < sFold0 ? -1 : 1) * 0.35 * Math.max(0, dF - 0.35); // uçlar hafif döner: kumaş, tahta değil
+    const cs = Math.cos(twist), sn = Math.sin(twist), out = P.s < sFold0 ? 1 : P.s > sFold1 ? -1 : (P.z >= 0 ? 1 : -1);
+    for (let i = 0; i <= NW; i++) {
+      const u = i / NW, xw = (u - 0.5) * W;
+      const fold = Math.sin(u * Math.PI * 3 + P.s * 6) * pleat + Math.sin(u * Math.PI) * 0.008; // dikey pililer + hafif kabarıklık
+      pos.push(P.x + xw * cs, P.y, P.z + xw * sn + out * fold);
+      uv.push(u, P.s / L);
     }
-    for (let j = 0; j < NS; j++) for (let i = 0; i < NW; i++) { const a = j * (NW + 1) + i, b = a + NW + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, mat); m.castShadow = true; g.add(m);
-    const fr = new THREE.MeshStandardMaterial({ color: 0x8a4a16, roughness: 1 });
-    for (let k = 0; k < 6; k++) { const t = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.055, 0.006), fr); t.position.set(dx + (k / 5 - 0.5) * W * 0.85, -len - 0.026, zf + 0.002); t.rotation.z = (k - 2.5) * 0.04; g.add(t); }
-  };
-  tail(0.62, -0.035, 0.05, 1.3); // arkadaki (duvara yakın) kısa uç: biraz sağa kaçar
-  tail(0.86, 0.03, -0.04, 0.2);   // öndeki uzun uç
-  const fold = new THREE.Mesh(new THREE.TorusGeometry(0.033, 0.028, 8, 14, Math.PI), mat); fold.rotation.y = Math.PI / 2; fold.scale.x = 2.4; fold.position.set(0, 0.0, -0.002); g.add(fold);
+    if (j < path.length - 1) for (let i = 0; i < NW; i++) { const a = j * (NW + 1) + i, b = a + NW + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  });
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx); geo.computeVertexNormals();
+  const m = new THREE.Mesh(geo, mat); m.castShadow = true; g.add(m);
+  // püsküller: iki ucun altında, ipliğin rengi
+  const fr = new THREE.MeshStandardMaterial({ color: 0x9a4c16, roughness: 1, emissive: 0x3a1404, emissiveIntensity: 0.3 });
+  for (const P of [path[0], path[path.length - 1]]) for (let k = 0; k < 7; k++) {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.07, 0.008), fr);
+    t.position.set(P.x + (k / 6 - 0.5) * 0.13, P.y - 0.034, P.z); t.rotation.z = (k - 3) * 0.05 + Math.sin(k * 2.3) * 0.06; g.add(t);
+  }
   return g;
 }
 
@@ -522,7 +549,7 @@ async function truckArrives(w, game) {
     ws.detached = true;
     c.stinger('shock');
     c.sfx('shadow_tear', { x: sister.x, y: 1 });
-    c.post.ca = 1.5; c.tween(c.post, 'ca', 0.2, 2.5);
+    c.post.ca = 0.9; c.tween(c.post, 'ca', 0, 2.0); // hafif sarsıntı; fener ışığındaki kavanoz ve kardeş renk saçağına boğulmasın
     c.shake(0.14, 1.0);
     // mürekkep şeridi duvardaki gölgenin göğsünden kopar, kemer çizip kavanozun ağzına akar; gölge duvarda şeride çekilerek söner
     const o = ws.outer, rib = inkRibbon(w);
@@ -616,7 +643,7 @@ async function takeScarf(w, game) {
     await c.wait(0.5);
     await boy.walkTo(7.6, { speed: 1.0 });
     // askının önüne: duvara döner, iki adım duvara yürür (askı 1.8 m'de, duvarın dibinde)
-    c.camTo({ x: 7.5, y: 1.25, z: -1.15, dist: 3.1, height: 0.1, yaw: 0.2, k: 1.1, fov: 32 });
+    c.camTo({ x: 7.5, y: 1.55, z: -1.15, dist: 3.1, height: 0.1, yaw: 0.2, k: 1.1, fov: 32 }); // kanca ve atkının katlandığı üst kısım kadrajda
     c.tween(f, 'roomBoost', 0.38, 1.2); c.tween(f.doorMoon, 'intensity', 24, 1.2);
     boy.script = { kind: 'hold' }; boy.vx = 0;
     c.tween(boy, 'yawOffset', Math.PI / 2, 0.45);

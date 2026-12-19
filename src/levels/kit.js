@@ -178,8 +178,9 @@ export class WallShadow {
 
 // ---------------- Mürekkep el gölgesi kuklaları (duvarda) ----------------
 // type: 'bird' | 'rabbit' | 'dog' | 'hand'
-// Kuş: klasik iki elle yapılan kuş. Bilekler çaprazlanır, kenetli başparmaklar gagalı başı yapar, açılmış parmaklar
-// iki yana kanat olur; kollar aşağıdan görünür (bir çocuğun elleri). Önceden tek kanatlı uzun bir gövdeydi (köpekbalığı).
+// Kuş: klasik iki elle yapılan kuş. Kenetli başparmaklar gagalı küçük başı yapar, açılmış dörder parmak iki yana
+// tüy tüy kanat olur; kanatlar bilekten (avuç dibinden) yukarı-aşağı çırpar. Kollar aşağıda ince bir ters V olarak
+// başlar ve mumun ışık havuzunun kenarına doğru söner: önceden uzun çapraz önkollar dev bir "X" gibi okunuyordu.
 function fingerShape(bx, by, ang, len, w0) {
   const c = Math.cos(ang), s = Math.sin(ang), nx = -s, ny = c, w1 = w0 * 0.62;
   const P = (u, v) => [bx + c * u + nx * v, by + s * u + ny * v];
@@ -189,31 +190,51 @@ function fingerShape(bx, by, ang, len, w0) {
   return sh;
 }
 function poly(pts) { const sh = new THREE.Shape(); sh.moveTo(...pts[0]); for (const q of pts.slice(1)) sh.lineTo(...q); sh.lineTo(...pts[0]); return sh; }
+const BIRD_WRIST = 0.035; // el pivotu: avuç dibi (bilek), ortadan ±x
 function birdShapes() {
-  // gövde parçaları: kollar (çapraz), avuçlar, başparmaklardan boyun + baş + gaga
-  const body = [];
-  const head = new THREE.Shape(); // başparmaklar: ince boyun, yuvarlak baş, sola bakan sivri gaga
-  head.moveTo(-0.04, 0.0); head.quadraticCurveTo(-0.05, 0.1, -0.035, 0.155);
-  head.quadraticCurveTo(-0.07, 0.15, -0.205, 0.175); head.quadraticCurveTo(-0.08, 0.2, -0.06, 0.215);
-  head.quadraticCurveTo(-0.04, 0.27, 0.01, 0.265); head.quadraticCurveTo(0.06, 0.255, 0.06, 0.2);
-  head.quadraticCurveTo(0.055, 0.155, 0.035, 0.135); head.quadraticCurveTo(0.03, 0.07, 0.045, 0.0); head.lineTo(-0.04, 0.0);
-  body.push(head);
-  const palm = sd => { const sh = new THREE.Shape(); sh.moveTo(sd * 0.03, -0.07); sh.quadraticCurveTo(sd * 0.08, 0.07, sd * 0.19, 0.075); sh.lineTo(sd * 0.23, 0.02); sh.quadraticCurveTo(sd * 0.2, -0.06, sd * 0.12, -0.1); sh.lineTo(sd * 0.03, -0.07); return sh; };
-  body.push(palm(-1), palm(1));
-  // bilekler çaprazlanır: sol el sağdan, sağ el soldan iner
-  body.push(poly([[-0.13, -0.06], [-0.05, -0.1], [0.29, -0.6], [0.13, -0.64]])); // önkollar: bilekte ince, dirseğe doğru kalın
-  body.push(poly([[0.13, -0.06], [0.05, -0.1], [-0.29, -0.6], [-0.13, -0.64]]));
-  // kanatlar: iki elin dörder parmağı yelpaze gibi
-  const wings = [];
+  // baş: kenetli başparmaklar; ince boyun, yuvarlak baş, sola bakan kısa sivri gaga, ışığın geçtiği küçük göz deliği
+  const head = new THREE.Shape();
+  head.moveTo(-0.045, -0.02); head.quadraticCurveTo(-0.055, 0.1, -0.04, 0.16);
+  head.quadraticCurveTo(-0.08, 0.175, -0.19, 0.19); head.quadraticCurveTo(-0.09, 0.22, -0.065, 0.235);
+  head.quadraticCurveTo(-0.045, 0.29, 0.01, 0.288); head.quadraticCurveTo(0.065, 0.28, 0.066, 0.22);
+  head.quadraticCurveTo(0.062, 0.17, 0.04, 0.15); head.quadraticCurveTo(0.035, 0.07, 0.05, -0.02); head.lineTo(-0.045, -0.02);
+  const eye = new THREE.Path(); eye.absarc(-0.012, 0.232, 0.013, 0, Math.PI * 2, true); head.holes.push(eye);
+  // eller (sağ el, pivot bilekte): yuvarlak avuç + dört parmak yelpaze gibi yukarı-dışarı açılır; sol el aynası
+  const hand = sd => {
+    const X = x => sd * x, out = [];
+    const palm = new THREE.Shape();
+    palm.moveTo(X(-0.04), -0.05); palm.quadraticCurveTo(X(0.08), -0.075, X(0.175), -0.025);
+    palm.quadraticCurveTo(X(0.205), 0.04, X(0.15), 0.085); palm.quadraticCurveTo(X(0.06), 0.11, X(-0.03), 0.06);
+    palm.quadraticCurveTo(X(-0.06), 0.0, X(-0.04), -0.05);
+    out.push(palm);
+    const base = [[0.11, 0.078], [0.145, 0.058], [0.17, 0.03], [0.18, -0.002]], angs = [0.66, 0.46, 0.27, 0.08], lens = [0.27, 0.33, 0.33, 0.27];
+    base.forEach(([bx, by], i) => out.push(fingerShape(X(bx), by, sd < 0 ? Math.PI - angs[i] : angs[i], lens[i], 0.074 - i * 0.004)));
+    return out;
+  };
+  return { head, hands: [hand(-1), hand(1)] };
+}
+// Kollar: bilekten aşağı inen iki ince önkol (hafif açılan ters V), aşağı doğru saydamlaşır (ışık kenarında söner).
+function birdArmsGeo(z0) {
+  const pos = [], col = [], nor = [], idx = [], N = 10;
   for (const sd of [-1, 1]) {
-    const angs = [0.62, 0.36, 0.12, -0.12], lens = [0.3, 0.36, 0.37, 0.31];
-    angs.forEach((a, i) => wings.push(fingerShape(sd * 0.18, 0.03 + i * 0.006, sd < 0 ? Math.PI - a : a, lens[i], 0.052)));
+    const v0 = pos.length / 3;
+    for (let i = 0; i <= N; i++) {
+      const u = i / N, y = -0.045 - u * 0.42, cx = sd * (0.03 + u * 0.05), hw = 0.034 + u * 0.016;
+      const a = u < 0.22 ? 1 : Math.max(0, 1 - (u - 0.22) / 0.78) ** 1.4;
+      for (const e of [-1, 1]) { pos.push(cx + e * hw, y, z0); col.push(1, 1, 1, a); nor.push(0, 0, 1); }
+      if (i < N) { const k = v0 + i * 2; idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3); }
+    }
   }
-  return { body, wings };
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+  g.setIndex(idx);
+  return g;
 }
 export function puppetShape(type) {
   const s = new THREE.Shape();
-  if (type === 'bird') return birdShapes().body;
+  if (type === 'bird') return birdShapes().head;
   if (type === 'rabbit') {
     s.moveTo(0, 0); s.quadraticCurveTo(0.3, 0.05, 0.38, -0.12); s.quadraticCurveTo(0.3, -0.3, 0, -0.32); s.quadraticCurveTo(-0.3, -0.3, -0.35, -0.08);
     s.lineTo(-0.2, 0.05); s.quadraticCurveTo(-0.18, 0.45, -0.06, 0.6); s.quadraticCurveTo(0.0, 0.35, -0.02, 0.03);
@@ -242,12 +263,17 @@ export function makePuppet(type, { opacity = 0.85, scale = 1 } = {}) {
   const g = new THREE.Group();
   let body;
   if (type === 'bird') {
+    // çizim sırası öndekinden arkadakine (renderOrder): baş, eller, kollar. Arkadaki parça öndekinin altında kalan
+    // yerde derinlik testinden geçemez, böylece yarı saydam mürekkep çakışmalarda iki kat koyulaşmaz.
     const S = birdShapes();
-    body = new THREE.Mesh(layeredShapeGeo(S.body), mat);
-    // kanatlar (parmaklar): gövdenin arkasında, sonra çizilir; prologue scale.y ile çırptırır (avuç hizası pivot)
-    const wing = new THREE.Group(); wing.position.set(0, 0.04, 0);
-    const wm = new THREE.Mesh(layeredShapeGeo(S.wings, -0.004), mat); wm.position.y = -0.04; wm.renderOrder = 1;
-    wing.add(wm); g.add(wing); g.userData.wing = wing;
+    body = new THREE.Mesh(new THREE.ShapeGeometry(S.head, 12), mat);
+    // eller: bilek pivotundan çırpar (prologue rotation.z ile; sağ el +, sol el −)
+    g.userData.wings = S.hands.map((shapes, i) => {
+      const sd = i ? 1 : -1, pv = new THREE.Group(); pv.position.set(sd * BIRD_WRIST, -0.03, 0);
+      const m = new THREE.Mesh(layeredShapeGeo(shapes, -0.002), mat); m.renderOrder = 1; pv.add(m); g.add(pv); return pv;
+    });
+    const am = makeInkMaterial({ color: 0x060505, opacity, wobble: 0.004 }); am.depthWrite = true; am.depthFunc = THREE.LessDepth; am.vertexColors = true;
+    const arms = new THREE.Mesh(birdArmsGeo(-0.006), am); arms.renderOrder = 2; g.add(arms);
   } else body = new THREE.Mesh(new THREE.ShapeGeometry(puppetShape(type), 12), mat);
   g.add(body); g.userData.mat = mat; g.userData.body = body;
   g.scale.setScalar(scale);
